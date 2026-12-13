@@ -10,7 +10,7 @@
 // @name:ru      Discord Message Toolkit
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      2.9.7.17
+// @version      2.9.7.18
 // @license      MIT
 // @author       Star_tanuki07
 // @description      Per-message toolbar for copying text and converting social links to embed-friendly formats (Twitter, Instagram, Pixiv, and more). Browse, search, and batch-delete your own messages with daily quota controls. Visually dim messages from specific users without blocking; save emojis, stickers, and GIFs into named collections. Also includes a forwarding panel, Wormhole sidebar shortcuts, Channel Scout search, and duplicate URL detection.
@@ -37417,6 +37417,7 @@ if (type === "warn" && scanLimit !== null) {
       const win = document.createElement("div");
       win.className = "dmt-fi-window";
       win.dataset.fiId = id;
+      win.dataset.floraIgnore = "";
       win.style.cssText = [
         "position:fixed",
         `left:${finalLeft}px`,
@@ -38195,6 +38196,7 @@ if (type === "warn" && scanLimit !== null) {
 
       const modal = document.createElement("div");
       modal.id = "dmt-fi-lightbox";
+      modal.dataset.floraIgnore = "";
       modal.style.cssText = `
         position: fixed; top: 0; left: 0; width: 100%; height: 100%;
         background: rgba(0,0,0,0.95); z-index: 9999999;
