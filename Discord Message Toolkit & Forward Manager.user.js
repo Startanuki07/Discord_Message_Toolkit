@@ -10,7 +10,7 @@
 // @name:ru      Discord Message Toolkit
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      2.9.7.18
+// @version      2.9.8.0
 // @license      MIT
 // @author       Star_tanuki07
 // @description      Per-message toolbar for copying text and converting social links to embed-friendly formats (Twitter, Instagram, Pixiv, and more). Browse, search, and batch-delete your own messages with daily quota controls. Visually dim messages from specific users without blocking; save emojis, stickers, and GIFs into named collections. Also includes a forwarding panel, Wormhole sidebar shortcuts, Channel Scout search, and duplicate URL detection.
@@ -63,7 +63,7 @@
   }
 
   const SCRIPT_NAME = GM_info?.script?.name || "Discord Integrated Utilities";
-  const SCRIPT_VERSION = GM_info?.script?.version || "2.9.7.10";
+  const SCRIPT_VERSION = GM_info?.script?.version || "2.9.7.19";
 
   const GMStore = {
     
@@ -217,7 +217,28 @@
   }
 
   function renderNewBadgeDot(featureKey) {
-    if (!isFeatureNew(featureKey)) return null;
+    return isFeatureNew(featureKey) ? _dmtBuildBadgeDot("#23a55a") : null;
+  }
+
+  const MUST_KNOW_FEATURES = {
+    "fi_drag_float": "2.9.8.0",
+  };
+
+  function isMustKnowPending(key) {
+    if (!(key in MUST_KNOW_FEATURES)) return false;
+    return GMStore.get("mustKnowAck_" + key, null) !== MUST_KNOW_FEATURES[key];
+  }
+
+  function ackMustKnow(key) {
+    if (!(key in MUST_KNOW_FEATURES)) return;
+    GMStore.set("mustKnowAck_" + key, MUST_KNOW_FEATURES[key]);
+  }
+
+  function renderMustKnowDot(key) {
+    return isMustKnowPending(key) ? _dmtBuildBadgeDot("#f0b232") : null;
+  }
+
+  function _dmtBuildBadgeDot(color) {
     const dot = document.createElement("span");
     dot.className = "dmt-new-badge-dot";
     dot.style.cssText = [
@@ -227,7 +248,7 @@
       "width:8px",
       "height:8px",
       "border-radius:50%",
-      "background:#23a55a",
+      `background:${color}`,
       "box-shadow:0 0 0 1.5px rgba(0,0,0,0.3)",
       "pointer-events:none",
       "animation:dmt-badge-pulse 2s ease-in-out infinite",
@@ -654,7 +675,7 @@
   let _webhookInstance = null;
 
   function dmtShowToast(message, opts = {}) {
-    const { duration = 2200, onClick = null, icon = null } = opts;
+    const { duration = 2200, onClick = null, icon = null, wrap = false } = opts;
 
     if (!document.getElementById("dmt-toast-style")) {
       const s = document.createElement("style");
@@ -737,6 +758,7 @@
 
     const toast = document.createElement("div");
     toast.className = "dmt-toast";
+    if (wrap) toast.style.whiteSpace = "normal";
 
     if (icon) {
       if (typeof icon === "string" && icon.startsWith("http")) {
@@ -1352,6 +1374,11 @@
       fi_style_reset_label: "Reset to Default",
       fi_style_reset_toast: "✨ Stacking style reset to default",
       fi_style_throw_label: "Throw with inertia",
+      fi_style_drag_label: "Drag media out to float",
+      fi_drag_hint: "Drag an attached image or video out of a message to float it. Hold Ctrl / ⌘ / Shift / Alt for a normal drag. While this is on, the pin button on attachments is faded.",
+      fi_drag_off_toast: "Drag-out disabled",
+      fi_floated_toast: "🪟 Image floated",
+      fi_floated_stack_toast: "🪟 Added to stack ({n} images)",
       fi_style_anim_label: "Play animated images",
       fi_menu_info_tip:
         "Drag the window to move it, or drag it near another to stack them. When 2+ images are stacked, drag the small handle at the corner to move the whole stack. Scroll to zoom, double-click to close.",
@@ -2100,6 +2127,11 @@
       fi_style_reset_label: "還原預設",
       fi_style_reset_toast: "✨ 已將疊放樣式還原為預設",
       fi_style_throw_label: "拋擲慣性",
+      fi_style_drag_label: "拖曳媒體即釘選",
+      fi_drag_hint: "按住訊息附件的圖片或影片拖出即可釘選。按住 Ctrl／⌘／Shift／Alt 拖曳可保留原生拖放。啟用期間，附件上的圖釘鈕會變得極淡。",
+      fi_drag_off_toast: "已關閉拖曳釘選",
+      fi_floated_toast: "🪟 已浮動此圖片",
+      fi_floated_stack_toast: "🪟 已併入疊放（共 {n} 張）",
       fi_style_anim_label: "播放動圖",
       fi_menu_info_tip: "拖曳視窗可移動位置，拖到另一張附近可疊放在一起。當 2 張以上圖片疊放時，拖曳角落的小把手即可移動整疊。滾輪可縮放，雙擊可關閉。",
       no_content: "⚠️ 無可複製內容",
@@ -2810,6 +2842,11 @@
       fi_style_reset_label: "恢复默认",
       fi_style_reset_toast: "✨ 已将叠放样式恢复为默认",
       fi_style_throw_label: "抛掷惯性",
+      fi_style_drag_label: "拖动媒体即固定",
+      fi_drag_hint: "按住消息附件中的图片或视频拖出即可固定。按住 Ctrl／⌘／Shift／Alt 拖动可保留原生拖放。启用期间，附件上的图钉按钮会变得很淡。",
+      fi_drag_off_toast: "已关闭拖动固定",
+      fi_floated_toast: "🪟 已浮动此图片",
+      fi_floated_stack_toast: "🪟 已并入叠放（共 {n} 张）",
       fi_style_anim_label: "播放动图",
       fi_menu_info_tip: "拖动窗口可移动位置，拖到另一张附近可叠放在一起。当 2 张以上图片叠放时，拖动角落的小把手即可移动整叠。滚轮可缩放，双击可关闭。",
       no_content: "⚠️ 无可复制内容",
@@ -3512,6 +3549,11 @@
       fi_style_reset_label: "デフォルトに戻す",
       fi_style_reset_toast: "✨ スタックのスタイルをデフォルトに戻しました",
       fi_style_throw_label: "慣性で投げる",
+      fi_style_drag_label: "メディアをドラッグして固定",
+      fi_drag_hint: "添付の画像や動画をメッセージからドラッグするとフロート表示します。Ctrl／⌘／Shift／Alt を押しながらドラッグすると通常のドラッグになります。有効な間、添付のピンボタンは薄く表示されます。",
+      fi_drag_off_toast: "ドラッグ固定を無効にしました",
+      fi_floated_toast: "🪟 画像をフロート表示しました",
+      fi_floated_stack_toast: "🪟 スタックに追加しました（{n}枚）",
       fi_style_anim_label: "アニメ画像を再生",
       fi_menu_info_tip: "ウィンドウをドラッグして移動、別のウィンドウの近くにドラッグすると重ねられます。2枚以上重なっているときは、角の小さなハンドルをドラッグするとスタック全体を移動できます。スクロールでズーム、ダブルクリックで閉じます。",
       no_content: "⚠️ コンテンツなし",
@@ -4214,6 +4256,11 @@
       fi_style_reset_label: "기본값으로 재설정",
       fi_style_reset_toast: "✨ 스택 스타일을 기본값으로 재설정했습니다",
       fi_style_throw_label: "관성으로 던지기",
+      fi_style_drag_label: "미디어를 끌어내 고정",
+      fi_drag_hint: "메시지 첨부 이미지나 동영상을 끌어내면 띄워집니다. Ctrl / ⌘ / Shift / Alt를 누른 채 끌면 기본 드래그가 됩니다. 켜져 있는 동안 첨부의 핀 버튼은 흐리게 표시됩니다.",
+      fi_drag_off_toast: "끌어내 고정을 껐습니다",
+      fi_floated_toast: "🪟 이미지를 띄웠습니다",
+      fi_floated_stack_toast: "🪟 스택에 추가했습니다 ({n}개)",
       fi_style_anim_label: "움직이는 이미지 재생",
       fi_menu_info_tip: "창을 드래그하여 이동하거나, 다른 창 근처로 드래그하면 겹쳐 쌓을 수 있습니다. 2개 이상 쌓여 있을 때는 모서리의 작은 핸들을 드래그하면 스택 전체를 이동할 수 있습니다. 스크롤로 확대/축소, 더블클릭으로 닫습니다.",
       no_content: "⚠️ 콘텐츠 없음",
@@ -4907,6 +4954,11 @@
       fi_style_reset_label: "Restablecer valores",
       fi_style_reset_toast: "✨ Estilo de apilado restablecido",
       fi_style_throw_label: "Lanzar con inercia",
+      fi_style_drag_label: "Arrastrar medios para fijar",
+      fi_drag_hint: "Arrastra fuera del mensaje una imagen o un vídeo adjunto para dejarlo flotando. Mantén Ctrl / ⌘ / Mayús / Alt para un arrastre normal. Mientras esté activo, el botón de chincheta de los adjuntos se atenúa.",
+      fi_drag_off_toast: "Arrastrar para fijar: desactivado",
+      fi_floated_toast: "🪟 Imagen flotando",
+      fi_floated_stack_toast: "🪟 Añadida a la pila ({n} imágenes)",
       fi_style_anim_label: "Reproducir imágenes animadas",
       fi_menu_info_tip: "Arrastra la ventana para moverla, o llévala junto a otra para apilarlas. Con 2 o más imágenes apiladas, arrastra el pequeño tirador de la esquina para mover toda la pila. Desplaza la rueda para hacer zoom y haz doble clic para cerrar.",
       no_content: "⚠️ Sin contenido",
@@ -5609,6 +5661,11 @@
       fi_style_reset_label: "Restaurar padrão",
       fi_style_reset_toast: "✨ Estilo de empilhamento restaurado ao padrão",
       fi_style_throw_label: "Arremessar com inércia",
+      fi_style_drag_label: "Arrastar mídia para fixar",
+      fi_drag_hint: "Arraste uma imagem ou um vídeo anexado para fora da mensagem para deixá-lo flutuando. Segure Ctrl / ⌘ / Shift / Alt para um arraste normal. Enquanto estiver ativo, o botão de alfinete nos anexos fica esmaecido.",
+      fi_drag_off_toast: "Arrastar para fixar: desativado",
+      fi_floated_toast: "🪟 Imagem flutuando",
+      fi_floated_stack_toast: "🪟 Adicionada à pilha ({n} imagens)",
       fi_style_anim_label: "Reproduzir imagens animadas",
       fi_menu_info_tip: "Arraste a janela para movê-la, ou leve-a perto de outra para empilhá-las. Com 2 ou mais imagens empilhadas, arraste a pequena alça no canto para mover a pilha inteira. Role para dar zoom e clique duas vezes para fechar.",
       no_content: "⚠️ Sem conteúdo",
@@ -6311,6 +6368,11 @@
       fi_style_reset_label: "Rétablir par défaut",
       fi_style_reset_toast: "✨ Style d'empilement rétabli par défaut",
       fi_style_throw_label: "Lancer avec inertie",
+      fi_style_drag_label: "Glisser un média pour l'épingler",
+      fi_drag_hint: "Faites glisser une image ou une vidéo jointe hors du message pour la détacher. Maintenez Ctrl / ⌘ / Maj / Alt pour un glisser-déposer normal. Tant que c'est actif, le bouton épingle des pièces jointes est estompé.",
+      fi_drag_off_toast: "Glisser pour épingler : désactivé",
+      fi_floated_toast: "🪟 Image détachée",
+      fi_floated_stack_toast: "🪟 Ajoutée à la pile ({n} images)",
       fi_style_anim_label: "Lire les images animées",
       fi_menu_info_tip: "Faites glisser la fenêtre pour la déplacer, ou approchez-la d'une autre pour les empiler. Quand 2 images ou plus sont empilées, faites glisser la petite poignée du coin pour déplacer toute la pile. Molette pour zoomer, double-clic pour fermer.",
       no_content: "⚠️ Aucun contenu",
@@ -7015,6 +7077,11 @@
       fi_style_reset_label: "Сбросить по умолчанию",
       fi_style_reset_toast: "✨ Стиль стопки сброшен по умолчанию",
       fi_style_throw_label: "Бросок с инерцией",
+      fi_style_drag_label: "Закреплять перетаскиванием",
+      fi_drag_hint: "Перетащите вложенное изображение или видео из сообщения, чтобы закрепить его. Удерживайте Ctrl / ⌘ / Shift / Alt для обычного перетаскивания. Пока режим включён, кнопка-булавка на вложениях становится почти прозрачной.",
+      fi_drag_off_toast: "Закрепление перетаскиванием выключено",
+      fi_floated_toast: "🪟 Изображение вынесено",
+      fi_floated_stack_toast: "🪟 Добавлено в стопку (изображений: {n})",
       fi_style_anim_label: "Воспроизводить анимацию",
       fi_menu_info_tip: "Перетащите окно, чтобы переместить его, или поднесите к другому, чтобы сложить их в стопку. Когда сложено 2 и более изображений, потяните за маленькую ручку в углу, чтобы переместить всю стопку. Колесо мыши — масштаб, двойной щелчок — закрыть.",
       no_content: "⚠️ Нет содержимого",
@@ -7715,6 +7782,11 @@
       fi_style_reset_label: "Auf Standard zurücksetzen",
       fi_style_reset_toast: "✨ Stapelstil auf Standard zurückgesetzt",
       fi_style_throw_label: "Mit Trägheit werfen",
+      fi_style_drag_label: "Medien zum Anheften ziehen",
+      fi_drag_hint: "Ziehe ein angehängtes Bild oder Video aus der Nachricht, um es schweben zu lassen. Halte Strg / ⌘ / Umschalt / Alt für normales Ziehen. Solange dies aktiv ist, wird die Pin-Schaltfläche an Anhängen stark abgeblendet.",
+      fi_drag_off_toast: "Herausziehen deaktiviert",
+      fi_floated_toast: "🪟 Bild schwebt jetzt",
+      fi_floated_stack_toast: "🪟 Zum Stapel hinzugefügt ({n} Bilder)",
       fi_style_anim_label: "Animierte Bilder abspielen",
       fi_menu_info_tip: "Ziehe das Fenster, um es zu verschieben, oder in die Nähe eines anderen, um sie zu stapeln. Bei 2 oder mehr gestapelten Bildern verschiebt der kleine Griff an der Ecke den ganzen Stapel. Mausrad zum Zoomen, Doppelklick zum Schließen.",
       no_content: "⚠️ Kein Inhalt",
@@ -12978,6 +13050,7 @@
           const styleBtn = document.createElement("span");
           styleBtn.title = t("fi_style_badge_tip");
           styleBtn.style.cssText = [
+            "position:relative",
             "display:inline-flex",
             "align-items:center",
             "justify-content:center",
@@ -12990,6 +13063,8 @@
           ].join(";");
           styleBtn.innerHTML =
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+          const styleDot = renderMustKnowDot("fi_drag_float");
+          if (styleDot) styleBtn.appendChild(styleDot);
           styleBtn.addEventListener("mouseenter", () => {
             styleBtn.style.color = "var(--dmt-text-primary, #dcddde)";
           });
@@ -13042,7 +13117,7 @@
 
             const btnRect = styleBtn.getBoundingClientRect();
             const POP_W_ESTIMATE = 246;
-            const POP_H_ESTIMATE = 256;
+            const POP_H_ESTIMATE = 282;
             const openUpward = btnRect.bottom + POP_H_ESTIMATE > window.innerHeight;
             pop.style.left =
               Math.round(Math.max(8, Math.min(btnRect.left, window.innerWidth - POP_W_ESTIMATE - 8))) + "px";
@@ -13099,7 +13174,7 @@
               labelText.textContent = t(labelKey);
               row.appendChild(checkbox);
               row.appendChild(labelText);
-              return { row, checkbox };
+              return { row, checkbox, labelText };
             }
 
             const throwRow = _fiToggleRow(
@@ -13108,6 +13183,28 @@
               (v) => _floatImageInstance.setThrowEnabled(v),
             );
             pop.appendChild(throwRow.row);
+
+            const dragFloatRow = _fiToggleRow(
+              "fi_style_drag_label",
+              _floatImageInstance.getDragFloatEnabled(),
+              (v) => {
+                _floatImageInstance.setDragFloatEnabled(v);
+                ackMustKnow("fi_drag_float");
+                rowDot?.remove();
+                styleDot?.remove();
+                if (v) dmtShowToast(t("fi_drag_hint"), { duration: 6000, wrap: true });
+                else dmtShowToast(t("fi_drag_off_toast"));
+              },
+            );
+            dragFloatRow.row.title = t("fi_drag_hint");
+            const rowDot = renderMustKnowDot("fi_drag_float");
+            if (rowDot) {
+              rowDot.style.top = "0";
+              rowDot.style.right = "-11px";
+              dragFloatRow.labelText.style.position = "relative";
+              dragFloatRow.labelText.appendChild(rowDot);
+            }
+            pop.appendChild(dragFloatRow.row);
 
             const animRow = _fiToggleRow(
               "fi_style_anim_label",
@@ -36448,6 +36545,12 @@ if (type === "warn" && scanLimit !== null) {
     const _FI_ZOOM_ANIM_MS = 200;
     const _FI_ZOOM_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
     const _FI_CTRL_MIN_W = 88;
+    const _FI_DRAG_FLOAT_THRESHOLD = 10;
+    const _FI_VIDEO_CTRL_H = 48;
+    const _FI_VIDEO_ZOOM = 1.5;
+    const _FI_ATTACH_BOX = '[id^="message-accessories-"]';
+    let _fiDragFloatEnabled = GMStore.get("fi_drag_float_enabled", false);
+    let _fiSwallowClick = false;
     const _fiPrefersReducedMotion = () =>
       !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     function _fiNextZoom(cur, dir) {
@@ -37055,7 +37158,7 @@ if (type === "warn" && scanLimit !== null) {
       let best = null, bestRatio = 0, blockedFull = false;
       const seen = new Set();
       _fiInstances.forEach((inst, id) => {
-        if (id === excludeId) return;
+        if (id === excludeId || inst.kind === "video") return;
         const gid = inst.stackId || id;
         if (seen.has(gid)) return;
         seen.add(gid);
@@ -37078,7 +37181,7 @@ if (type === "warn" && scanLimit !== null) {
 
     function _fiTryJoinAfterDrag(id) {
       const inst = _fiInstances.get(id);
-      if (!inst) return;
+      if (!inst || inst.kind === "video") return;
       const rect = _fiAnchorRect(inst);
       const result = _fiFindJoinableStack(rect, id);
       if (result.join) {
@@ -37113,7 +37216,9 @@ if (type === "warn" && scanLimit !== null) {
           const blobUrl = URL.createObjectURL(res.response);
           const a = document.createElement("a");
           a.href = blobUrl;
-          a.download = filename;
+          const subtype = (res.response.type || "").split("/")[1];
+          a.download =
+            subtype && !/\.[a-z0-9]{2,5}$/i.test(filename) ? `${filename}.${subtype.split(/[;+]/)[0]}` : filename;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -37279,6 +37384,7 @@ if (type === "warn" && scanLimit !== null) {
         top: Math.round(parseFloat(inst.el.style.top)) || 0,
         stackId: inst.stackId,
         stackIndex: inst.stackIndex,
+        ...(inst.kind === "video" ? { kind: "video", poster: inst.poster } : {}),
       }));
       GMStore.set(SK_FI_WINDOWS, list, true);
     }
@@ -37387,10 +37493,11 @@ if (type === "warn" && scanLimit !== null) {
       _fiThrowState.set(id, requestAnimationFrame(step));
     }
 
-    function _fiCreate(url, x, y, restoreId, restoreLeft, restoreTop, restoreStackId, restoreStackIndex) {
-      const upgradedUrl = _fiBestQualityUrl(url);
+    function _fiCreate(url, x, y, restoreId, restoreLeft, restoreTop, restoreStackId, restoreStackIndex, opts = {}) {
+      const isVideo = opts.kind === "video";
+      const upgradedUrl = isVideo ? url : _fiBestQualityUrl(url);
       const id = restoreId || `fi_${Date.now()}_${++_fiCounter}`;
-      let zoomFactor = 1;
+      let zoomFactor = isVideo ? _FI_VIDEO_ZOOM : 1;
       let wheelLastT = 0;
       let wheelLastDir = 0;
       let zoomAnim = null;
@@ -37402,7 +37509,7 @@ if (type === "warn" && scanLimit !== null) {
       let finalLeft = left, finalTop = top, stackId = null, joinMembers = null;
       if (restoreStackId) {
         stackId = restoreStackId;
-      } else {
+      } else if (!isVideo && !opts.skipJoin) {
         const result = _fiFindJoinableStack({ left, top, width: _FI_BASE_W, height: _FI_BASE_W }, null);
         if (result.join) {
           finalLeft = result.join.anchorRect.left;
@@ -37422,7 +37529,7 @@ if (type === "warn" && scanLimit !== null) {
         "position:fixed",
         `left:${finalLeft}px`,
         `top:${finalTop}px`,
-        `width:${_FI_BASE_W}px`,
+        `width:${Math.round(_FI_BASE_W * zoomFactor)}px`,
         "border-radius:8px",
         "overflow:hidden",
         "background:var(--dmt-bg-primary, #2b2d31)",
@@ -37433,10 +37540,19 @@ if (type === "warn" && scanLimit !== null) {
         "user-select:none",
       ].join(";");
 
-      const img = document.createElement("img");
+      const img = document.createElement(isVideo ? "video" : "img");
+      if (isVideo) {
+        img.controls = true;
+        img.loop = true;
+        img.playsInline = true;
+        img.preload = "metadata";
+        if (opts.poster) img.poster = opts.poster;
+      }
       img.src = upgradedUrl;
       img.draggable = false;
       img.style.cssText = _FI_IMG_STYLE_NATURAL;
+      if (isVideo) img.style.pointerEvents = "auto";
+      if (opts.ratio) img.style.aspectRatio = opts.ratio;
       let triedFallback = upgradedUrl === url;
       img.onerror = () => {
         const swapInst = _fiInstances.get(id);
@@ -37505,6 +37621,17 @@ if (type === "warn" && scanLimit !== null) {
         _fiEnsureCloseAllBtn(curInst.stackId, freshRect);
       };
       win.appendChild(img);
+      if (opts.thumb && opts.thumb !== upgradedUrl) {
+        const placeholder = document.createElement("img");
+        placeholder.src = opts.thumb;
+        placeholder.draggable = false;
+        placeholder.style.cssText =
+          "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;";
+        win.appendChild(placeholder);
+        const removePlaceholder = () => placeholder.remove();
+        img.addEventListener("load", removePlaceholder, { once: true });
+        img.addEventListener("error", removePlaceholder, { once: true });
+      }
 
       const ac = new AbortController();
 
@@ -37601,7 +37728,7 @@ if (type === "warn" && scanLimit !== null) {
       lightboxBtn.style.right = "4px";
       lightboxBtn.style.display = "none";
       lightboxBtn.style.zIndex = "2";
-      win.appendChild(lightboxBtn);
+      if (!isVideo) win.appendChild(lightboxBtn);
       controls.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: ac.signal });
       controls.addEventListener("dblclick", (e) => e.stopPropagation(), { signal: ac.signal });
       newTabBtn.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: ac.signal });
@@ -37646,27 +37773,19 @@ if (type === "warn" && scanLimit !== null) {
           if (_fiGroupDraggingStackId != null) return;
           if (_fiThrowState.has(id)) _fiStopThrow(id);
           if (zoomAnim) zoomAnim.finish();
-          _fiDraggingId = id;
-          win.style.cursor = "grabbing";
-          const r = win.getBoundingClientRect();
-          _fiDragOffsetX = e.clientX - r.left;
-          _fiDragOffsetY = e.clientY - r.top;
-          _fiDragCachedW = r.width;
-          _fiDragCachedH = r.height;
-          _fiDragStartX = e.clientX;
-          _fiDragStartY = e.clientY;
-          const dragInst = _fiInstances.get(id);
-          _fiDragHadStack = !!(dragInst && dragInst.stackId != null);
-          _fiDragDetached = false;
-          _fiDragMoved = false;
-          _fiMoveHistory = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
-          if (_fiDragHadStack) _fiBringToFrontInStack(id);
-          else _fiBringToFront(win);
+          if (isVideo && e.clientY > img.getBoundingClientRect().bottom - _FI_VIDEO_CTRL_H) return;
+          _fiBeginDrag(id, win, e);
           e.preventDefault();
         },
         { signal: ac.signal },
       );
-      win.addEventListener("dblclick", () => _fiClose(id), { signal: ac.signal });
+      win.addEventListener(
+        "dblclick",
+        () => {
+          if (!isVideo || !_fiCtrlFits()) _fiClose(id);
+        },
+        { signal: ac.signal },
+      );
       ac.signal.addEventListener(
         "abort",
         () => {
@@ -37740,6 +37859,8 @@ if (type === "warn" && scanLimit !== null) {
         cleanup: () => ac.abort(),
         stackId: null,
         stackIndex: 0,
+        kind: isVideo ? "video" : "image",
+        poster: opts.poster || "",
         origSrc: upgradedUrl,
         lastGood: upgradedUrl,
         animKind: null,
@@ -37764,9 +37885,31 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     const _fiDragAC = new AbortController();
+    function _fiBeginDrag(id, win, e) {
+      _fiDraggingId = id;
+      win.style.cursor = "grabbing";
+      const r = win.getBoundingClientRect();
+      _fiDragOffsetX = e.clientX - r.left;
+      _fiDragOffsetY = e.clientY - r.top;
+      _fiDragCachedW = r.width;
+      _fiDragCachedH = r.height;
+      _fiDragStartX = e.clientX;
+      _fiDragStartY = e.clientY;
+      const dragInst = _fiInstances.get(id);
+      _fiDragHadStack = !!(dragInst && dragInst.stackId != null);
+      _fiDragDetached = false;
+      _fiDragMoved = false;
+      _fiMoveHistory = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+      if (_fiDragHadStack) _fiBringToFrontInStack(id);
+      else _fiBringToFront(win);
+    }
     document.addEventListener(
       "mousemove",
       (e) => {
+        if ((_fiDraggingId != null || _fiGroupDraggingStackId != null) && !(e.buttons & 1)) {
+          _fiEndDrag();
+          return;
+        }
         if (_fiGroupDraggingStackId != null) {
           const members = _fiStackMembers(_fiGroupDraggingStackId);
           if (!members.length) { _fiGroupDraggingStackId = null; return; }
@@ -37851,9 +37994,7 @@ if (type === "warn" && scanLimit !== null) {
       },
       { signal: _fiDragAC.signal },
     );
-    document.addEventListener(
-      "mouseup",
-      () => {
+    function _fiEndDrag() {
         if (_fiGroupDraggingStackId != null) {
           const handle = _fiStackHandles.get(_fiGroupDraggingStackId);
           if (handle) handle.style.cursor = "grab";
@@ -37868,6 +38009,7 @@ if (type === "warn" && scanLimit !== null) {
         if (inst) {
           inst.el.style.cursor = "grab";
           if (_fiDragMoved) {
+            if (inst.kind === "video") _fiSwallowClick = true;
             let vx = 0, vy = 0;
             if (_fiThrowEnabled && _fiMoveHistory.length >= 2) {
               const first = _fiMoveHistory[0];
@@ -37893,9 +38035,8 @@ if (type === "warn" && scanLimit !== null) {
         _fiDragCachedH = 0;
         _fiMoveHistory = [];
         _fiPersistAll();
-      },
-      { signal: _fiDragAC.signal },
-    );
+    }
+    document.addEventListener("mouseup", _fiEndDrag, { signal: _fiDragAC.signal });
 
     function _fiClampAllOnResize() {
       let changed = false;
@@ -37948,8 +38089,14 @@ if (type === "warn" && scanLimit !== null) {
         dmtShowToast(t("fi_max_windows_toast", { n: _FI_MAX_WINDOWS }));
         return false;
       }
-      _fiCreate(url, x, y);
+      const id = _fiCreate(url, x, y);
       _fiPersistAll();
+      const stackId = _fiInstances.get(id)?.stackId;
+      dmtShowToast(
+        stackId != null
+          ? t("fi_floated_stack_toast", { n: _fiStackMembers(stackId).length })
+          : t("fi_floated_toast"),
+      );
       return true;
     }
 
@@ -37970,7 +38117,10 @@ if (type === "warn" && scanLimit !== null) {
       sorted.forEach((item) => {
         if (!item || !item.url) return;
         try {
-          _fiCreate(item.url, 0, 0, item.id, item.left, item.top, item.stackId, item.stackIndex);
+          _fiCreate(item.url, 0, 0, item.id, item.left, item.top, item.stackId, item.stackIndex, {
+            kind: item.kind,
+            poster: item.poster,
+          });
         } catch (err) {
           DEBUG && console.error("[DMT][FloatImage] 還原單一視窗失敗，已跳過：", item, err);
         }
@@ -38064,6 +38214,7 @@ if (type === "warn" && scanLimit !== null) {
       "mouseover",
       (e) => {
         if (!_fiHoverEnabled) return;
+        if (_fiHoverBtn.contains(e.target)) return;
         let img =
           e.target.tagName === "IMG" ? e.target : e.target.querySelector?.("img") || null;
         if (!img) {
@@ -38076,6 +38227,8 @@ if (type === "warn" && scanLimit !== null) {
         const r = img.getBoundingClientRect();
         _fiHoverBtn.style.left = Math.round(r.right - 30) + "px";
         _fiHoverBtn.style.top = Math.round(r.bottom - 32) + "px";
+        _fiHoverBtn.style.opacity = _fiDragFloatEnabled && img.closest(_FI_ATTACH_BOX) ? "0.15" : "0.7";
+        _fiHoverBtn.style.transform = "";
         _fiHoverBtn.style.display = "flex";
       },
       { capture: true, signal: _fiHoverAC.signal },
@@ -38114,11 +38267,116 @@ if (type === "warn" && scanLimit !== null) {
       }
     }, 400);
 
+    function _fiDragSource(e) {
+      const box = e.target.closest?.(_FI_ATTACH_BOX);
+      if (!box || e.target.closest('[role="slider"], input')) return null;
+      const el = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .find((n) => (n.tagName === "IMG" || n.tagName === "VIDEO") && box.contains(n));
+      if (!el) return null;
+      if (el.tagName === "IMG") return _fiIsCandidateImg(el) ? el : null;
+      const url = el.currentSrc || el.src || el.querySelector("source")?.src;
+      if (!url || url.startsWith("blob:")) return null;
+      if (el.played.length && e.clientY > el.getBoundingClientRect().bottom - _FI_VIDEO_CTRL_H) return null;
+      return el;
+    }
+
+    function _fiSpawnByDrag(el, x0, y0, e) {
+      if (!el.isConnected) return;
+      if (_fiInstances.size >= _FI_MAX_WINDOWS) {
+        dmtShowToast(t("fi_max_windows_toast", { n: _FI_MAX_WINDOWS }));
+        return;
+      }
+      const isVideo = el.tagName === "VIDEO";
+      const r = el.getBoundingClientRect();
+      const url = isVideo ? el.currentSrc || el.src || el.querySelector("source")?.src : el.src;
+      const ratioW = (isVideo ? el.videoWidth : el.naturalWidth) || Math.round(r.width);
+      const ratioH = (isVideo ? el.videoHeight : el.naturalHeight) || Math.round(r.height);
+      const width = Math.round(_FI_BASE_W * (isVideo ? _FI_VIDEO_ZOOM : 1));
+      const height = Math.min((width * ratioH) / ratioW, window.innerHeight * 0.7);
+      const fx = Math.min(1, Math.max(0, (x0 - r.left) / r.width));
+      const fy = Math.min(1, Math.max(0, (y0 - r.top) / r.height));
+      const startAt = isVideo ? el.currentTime : 0;
+      const wasPlaying = isVideo && !el.paused;
+      if (wasPlaying) el.pause();
+      _fiHoverHide();
+      const id = _fiCreate(
+        url,
+        e.clientX,
+        e.clientY,
+        undefined,
+        Math.round(e.clientX - fx * width),
+        Math.round(e.clientY - fy * height),
+        undefined,
+        undefined,
+        {
+          kind: isVideo ? "video" : "image",
+          poster: isVideo ? el.poster : "",
+          thumb: isVideo ? "" : el.currentSrc || el.src,
+          ratio: `auto ${ratioW} / ${ratioH}`,
+          skipJoin: true,
+        },
+      );
+      const win = _fiInstances.get(id).el;
+      const video = isVideo && win.querySelector("video");
+      if (video) {
+        if (startAt) video.currentTime = startAt;
+        if (wasPlaying) video.play()?.catch(() => {});
+      }
+      _fiBeginDrag(id, win, e);
+      _fiDragMoved = true;
+      _fiSwallowClick = true;
+    }
+
+    window.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!_fiDragFloatEnabled || e.button !== 0) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        const el = _fiDragSource(e);
+        if (!el) return;
+        e.preventDefault();
+        const x0 = e.clientX, y0 = e.clientY;
+        const gesture = new AbortController();
+        window.addEventListener(
+          "mousemove",
+          (ev) => {
+            if (!(ev.buttons & 1)) return gesture.abort();
+            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < _FI_DRAG_FLOAT_THRESHOLD) return;
+            gesture.abort();
+            _fiSpawnByDrag(el, x0, y0, ev);
+          },
+          { capture: true, signal: gesture.signal },
+        );
+        window.addEventListener("mouseup", () => gesture.abort(), { capture: true, signal: gesture.signal });
+      },
+      { capture: true, signal: _fiDragAC.signal },
+    );
+    window.addEventListener(
+      "click",
+      (e) => {
+        if (!_fiSwallowClick) return;
+        _fiSwallowClick = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      { capture: true, signal: _fiDragAC.signal },
+    );
+    window.addEventListener(
+      "mouseup",
+      () => setTimeout(() => (_fiSwallowClick = false), 0),
+      { capture: true, signal: _fiDragAC.signal },
+    );
+
     function _fiCollectForLightbox(originStackId) {
       const originItems = [];
       const otherItems = [];
       const seenStackIds = new Set();
       _fiInstances.forEach((inst, id) => {
+        if (inst.kind === "video") {
+          inst.el.querySelector("video")?.pause();
+          return;
+        }
         const item = { url: inst.url, fiId: id };
         if (originStackId != null && inst.stackId === originStackId) {
           originItems.push(item);
@@ -38606,6 +38864,12 @@ if (type === "warn" && scanLimit !== null) {
       setThrowEnabled: (v) => {
         _fiThrowEnabled = !!v;
         GMStore.set("fi_throw_enabled", _fiThrowEnabled);
+      },
+      getDragFloatEnabled: () => _fiDragFloatEnabled,
+      setDragFloatEnabled: (v) => {
+        _fiDragFloatEnabled = !!v;
+        GMStore.set("fi_drag_float_enabled", _fiDragFloatEnabled);
+        _fiHoverHide();
       },
       getAnimEnabled: () => _fiAnimEnabled,
       setAnimEnabled: (v) => {
