@@ -10,7 +10,7 @@
 // @name:ru      Discord Message Toolkit
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      2.9.8.0
+// @version      2.9.8.1
 // @license      MIT
 // @author       Star_tanuki07
 // @description      Per-message toolbar for copying text and converting social links to embed-friendly formats (Twitter, Instagram, Pixiv, and more). Browse, search, and batch-delete your own messages with daily quota controls. Visually dim messages from specific users without blocking; save emojis, stickers, and GIFs into named collections. Also includes a forwarding panel, Wormhole sidebar shortcuts, Channel Scout search, and duplicate URL detection.
@@ -1863,6 +1863,7 @@
       mp_scope_outdated:        "Scope outdated",
       mp_scope_outdated_hint:   "Browse tab's scope changed — click to refresh with the current scope",
       mp_delete_single:         "Delete this message",
+      mp_delete_shift_hint:     "Shift+click: deletes immediately, no confirmation",
       mp_cache_title:           "📦 Cache Management",
       mp_cache_empty:           "No cached messages yet. Browse your posts to build the cache.",
       mp_cache_last_sync:       "Last sync: ",
@@ -2569,6 +2570,7 @@
       mp_scope_outdated:        "範圍可能過舊",
       mp_scope_outdated_hint:   "Browse 分頁的範圍已變更，點擊以目前範圍重新整理",
       mp_delete_single:         "刪除此訊息",
+      mp_delete_shift_hint:     "按住 Shift 點擊會直接刪除，不再確認",
       mp_cache_title:           "📦 快取管理",
       mp_cache_empty:           "尚無快取訊息，請瀏覽您的貼文以建立快取。",
       mp_cache_last_sync:       "上次同步：",
@@ -3321,6 +3323,7 @@
       mp_scope_outdated:        "范围可能过旧",
       mp_scope_outdated_hint:   "Browse 分页的范围已变更，点击以当前范围重新整理",
       mp_delete_single:         "删除此消息",
+      mp_delete_shift_hint:     "按住 Shift 点击会直接删除，不再确认",
       mp_cache_title:           "📦 缓存管理",
       mp_cache_empty:           "暂无缓存消息，请浏览您的帖子以建立缓存。",
       mp_cache_last_sync:       "上次同步：",
@@ -4028,6 +4031,7 @@
       mp_scope_outdated:        "範囲が古い可能性",
       mp_scope_outdated_hint:   "閲覧タブの範囲が変更されました。クリックして現在の範囲で更新",
       mp_delete_single:         "このメッセージを削除",
+      mp_delete_shift_hint:     "Shift + クリック：確認なしですぐに削除します",
       mp_cache_title:           "📦 キャッシュ管理",
       mp_cache_empty:           "キャッシュなし。投稿を閲覧してキャッシュを構築してください。",
       mp_cache_last_sync:       "最終同期：",
@@ -4732,6 +4736,7 @@
       mp_scope_outdated:        "범위가 오래되었을 수 있음",
       mp_scope_outdated_hint:   "둘러보기 탭의 범위가 변경되었습니다. 클릭하여 현재 범위로 새로고침",
       mp_delete_single:         "이 메시지 삭제",
+      mp_delete_shift_hint:     "Shift + 클릭: 확인 없이 바로 삭제됩니다",
       mp_cache_title:           "📦 캐시 관리",
       mp_cache_empty:           "캐시된 메시지가 없습니다. 게시물을 탐색하여 캐시를 구축하세요.",
       mp_cache_last_sync:       "마지막 동기화: ",
@@ -5356,6 +5361,7 @@
       mp_scope_outdated:        "El alcance puede estar desactualizado",
       mp_scope_outdated_hint:   "El alcance de la pestaña Explorar cambió; haz clic para actualizar con el alcance actual",
       mp_delete_single:         "Eliminar este mensaje",
+      mp_delete_shift_hint:     "Mayús + clic: elimina al instante, sin confirmación",
       mp_cache_title:           "📦 Gestión de caché",
       mp_cache_empty:           "Sin mensajes en caché. Navega tus publicaciones para construir el caché.",
       mp_cache_last_sync:       "Última sincronización: ",
@@ -6061,6 +6067,7 @@
       mp_scope_outdated:        "O escopo pode estar desatualizado",
       mp_scope_outdated_hint:   "O escopo da aba Navegar mudou; clique para atualizar com o escopo atual",
       mp_delete_single:         "Excluir esta mensagem",
+      mp_delete_shift_hint:     "Shift + clique: exclui na hora, sem confirmação",
       mp_cache_title:           "📦 Gerenciamento de cache",
       mp_cache_empty:           "Sem mensagens em cache. Navegue pelas suas postagens para criar o cache.",
       mp_cache_last_sync:       "Última sincronização: ",
@@ -6771,6 +6778,7 @@
       mp_scope_outdated:        "La portée est peut-être obsolète",
       mp_scope_outdated_hint:   "La portée de l'onglet Parcourir a changé ; cliquez pour actualiser avec la portée actuelle",
       mp_delete_single:         "Supprimer ce message",
+      mp_delete_shift_hint:     "Maj + clic : suppression immédiate, sans confirmation",
       mp_cache_title:           "📦 Gestion du cache",
       mp_cache_empty:           "Aucun message en cache. Parcourez vos publications pour créer le cache.",
       mp_cache_last_sync:       "Dernière sync : ",
@@ -7476,6 +7484,7 @@
       mp_scope_outdated:        "Область может быть устаревшей",
       mp_scope_outdated_hint:   "Область вкладки «Обзор» изменилась; нажмите, чтобы обновить с текущей областью",
       mp_delete_single:         "Удалить это сообщение",
+      mp_delete_shift_hint:     "Shift + клик: удаление сразу, без подтверждения",
       mp_cache_title:           "📦 Управление кэшем",
       mp_cache_empty:           "Нет кэшированных сообщений. Просмотрите свои посты для создания кэша.",
       mp_cache_last_sync:       "Последняя синхр.: ",
@@ -8170,6 +8179,7 @@
       mp_scope_outdated:        "Bereich möglicherweise veraltet",
       mp_scope_outdated_hint:   "Der Bereich im Tab „Durchsuchen“ hat sich geändert; klicken, um mit dem aktuellen Bereich zu aktualisieren",
       mp_delete_single:         "Diese Nachricht löschen",
+      mp_delete_shift_hint:     "Umschalt + Klick: sofort löschen, ohne Nachfrage",
       mp_cache_title:           "📦 Cache-Verwaltung",
       mp_cache_empty:           "Kein Cache vorhanden. Durchsuche deine Beiträge, um den Cache aufzubauen.",
       mp_cache_last_sync:       "Letzte Sync: ",
@@ -27285,6 +27295,7 @@ unsafeWindow.fetch = function(...args) {
     const TASK_403_BREAK = 5;
 
     const mp = (key, params = {}) => t("mp_" + key, params);
+    const _mpDeleteTitle = () => mp("delete_single") + "\n" + mp("delete_shift_hint");
 
     function _sleep(ms) {
       return new Promise(resolve => {
@@ -27709,7 +27720,7 @@ unsafeWindow.fetch = function(...args) {
 
       const delBtn2 = document.createElement("button");
       delBtn2.className = "mp-action-btn danger";
-      delBtn2.title = mp("delete_single");
+      delBtn2.title = _mpDeleteTitle();
       _mpSetSvg(delBtn2, '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       delBtn2.onclick = async e => {
         e.stopPropagation();
@@ -29753,7 +29764,7 @@ unsafeWindow.fetch = function(...args) {
 
       const delBtn = document.createElement("button");
       delBtn.className = "mp-action-btn danger";
-      delBtn.title = mp("delete_single");
+      delBtn.title = _mpDeleteTitle();
       _mpSetSvg(delBtn, '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       delBtn.onclick = async e => {
         e.stopPropagation();
@@ -30367,7 +30378,7 @@ unsafeWindow.fetch = function(...args) {
       actsEl.className = "mp-grid-acts";
 
       const db = document.createElement("button");
-      db.className = "mp-action-btn danger"; db.title = mp("delete_single");
+      db.className = "mp-action-btn danger"; db.title = _mpDeleteTitle();
       _mpSetSvg(db, '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       db.onclick = async e => {
         e.stopPropagation();
@@ -36547,7 +36558,7 @@ if (type === "warn" && scanLimit !== null) {
     const _FI_CTRL_MIN_W = 88;
     const _FI_DRAG_FLOAT_THRESHOLD = 10;
     const _FI_VIDEO_CTRL_H = 48;
-    const _FI_VIDEO_ZOOM = 1.5;
+    const _FI_DRAG_ZOOM = 2.5;
     const _FI_ATTACH_BOX = '[id^="message-accessories-"]';
     let _fiDragFloatEnabled = GMStore.get("fi_drag_float_enabled", false);
     let _fiSwallowClick = false;
@@ -37333,6 +37344,12 @@ if (type === "warn" && scanLimit !== null) {
     function _fiSyncAnim(id) {
       const inst = _fiInstances.get(id);
       if (!inst) return;
+      const video = inst.el.querySelector("video");
+      if (video) {
+        if (_fiAnimEnabled) _fiPlayVideo(video);
+        else video.pause();
+        return;
+      }
       const img = inst.el.querySelector("img");
       if (!img) return;
       if (_fiShouldPlayAnim(inst.stackId != null, inst.stackIndex, inst.stackId)) {
@@ -37364,6 +37381,14 @@ if (type === "warn" && scanLimit !== null) {
       });
     }
 
+    function _fiPlayVideo(video) {
+      video.play()?.catch((err) => {
+        if (err.name !== "NotAllowedError") return;
+        video.muted = true;
+        video.play()?.catch(() => {});
+      });
+    }
+
     function _fiSyncAllAnim() {
       _fiInstances.forEach((_inst, id) => _fiSyncAnim(id));
     }
@@ -37385,6 +37410,7 @@ if (type === "warn" && scanLimit !== null) {
         stackId: inst.stackId,
         stackIndex: inst.stackIndex,
         ...(inst.kind === "video" ? { kind: "video", poster: inst.poster } : {}),
+        ...(inst.baseZoom !== 1 ? { zoom: inst.baseZoom } : {}),
       }));
       GMStore.set(SK_FI_WINDOWS, list, true);
     }
@@ -37497,7 +37523,8 @@ if (type === "warn" && scanLimit !== null) {
       const isVideo = opts.kind === "video";
       const upgradedUrl = isVideo ? url : _fiBestQualityUrl(url);
       const id = restoreId || `fi_${Date.now()}_${++_fiCounter}`;
-      let zoomFactor = isVideo ? _FI_VIDEO_ZOOM : 1;
+      const baseZoom = Number(opts.zoom) > 0 ? Number(opts.zoom) : isVideo ? _FI_DRAG_ZOOM : 1;
+      let zoomFactor = baseZoom;
       let wheelLastT = 0;
       let wheelLastDir = 0;
       let zoomAnim = null;
@@ -37510,7 +37537,8 @@ if (type === "warn" && scanLimit !== null) {
       if (restoreStackId) {
         stackId = restoreStackId;
       } else if (!isVideo && !opts.skipJoin) {
-        const result = _fiFindJoinableStack({ left, top, width: _FI_BASE_W, height: _FI_BASE_W }, null);
+        const size = _FI_BASE_W * baseZoom;
+        const result = _fiFindJoinableStack({ left, top, width: size, height: size }, null);
         if (result.join) {
           finalLeft = result.join.anchorRect.left;
           finalTop = result.join.anchorRect.top;
@@ -37547,6 +37575,7 @@ if (type === "warn" && scanLimit !== null) {
         img.playsInline = true;
         img.preload = "metadata";
         if (opts.poster) img.poster = opts.poster;
+        if (restoreId) img.muted = true;
       }
       img.src = upgradedUrl;
       img.draggable = false;
@@ -37861,6 +37890,7 @@ if (type === "warn" && scanLimit !== null) {
         stackIndex: 0,
         kind: isVideo ? "video" : "image",
         poster: opts.poster || "",
+        baseZoom,
         origSrc: upgradedUrl,
         lastGood: upgradedUrl,
         animKind: null,
@@ -38120,6 +38150,7 @@ if (type === "warn" && scanLimit !== null) {
           _fiCreate(item.url, 0, 0, item.id, item.left, item.top, item.stackId, item.stackIndex, {
             kind: item.kind,
             poster: item.poster,
+            zoom: item.zoom,
           });
         } catch (err) {
           DEBUG && console.error("[DMT][FloatImage] 還原單一視窗失敗，已跳過：", item, err);
@@ -38292,13 +38323,14 @@ if (type === "warn" && scanLimit !== null) {
       const url = isVideo ? el.currentSrc || el.src || el.querySelector("source")?.src : el.src;
       const ratioW = (isVideo ? el.videoWidth : el.naturalWidth) || Math.round(r.width);
       const ratioH = (isVideo ? el.videoHeight : el.naturalHeight) || Math.round(r.height);
-      const width = Math.round(_FI_BASE_W * (isVideo ? _FI_VIDEO_ZOOM : 1));
-      const height = Math.min((width * ratioH) / ratioW, window.innerHeight * 0.7);
+      const maxHeight = window.innerHeight * 0.7;
+      const zoom = Math.min(_FI_DRAG_ZOOM, Math.max(1, (maxHeight * ratioW) / (ratioH * _FI_BASE_W)));
+      const width = Math.round(_FI_BASE_W * zoom);
+      const height = Math.min((width * ratioH) / ratioW, maxHeight);
       const fx = Math.min(1, Math.max(0, (x0 - r.left) / r.width));
       const fy = Math.min(1, Math.max(0, (y0 - r.top) / r.height));
       const startAt = isVideo ? el.currentTime : 0;
-      const wasPlaying = isVideo && !el.paused;
-      if (wasPlaying) el.pause();
+      if (isVideo && _fiAnimEnabled && !el.paused) el.pause();
       _fiHoverHide();
       const id = _fiCreate(
         url,
@@ -38315,13 +38347,15 @@ if (type === "warn" && scanLimit !== null) {
           thumb: isVideo ? "" : el.currentSrc || el.src,
           ratio: `auto ${ratioW} / ${ratioH}`,
           skipJoin: true,
+          zoom,
         },
       );
       const win = _fiInstances.get(id).el;
       const video = isVideo && win.querySelector("video");
       if (video) {
+        video.muted = el.muted;
+        video.volume = el.volume;
         if (startAt) video.currentTime = startAt;
-        if (wasPlaying) video.play()?.catch(() => {});
       }
       _fiBeginDrag(id, win, e);
       _fiDragMoved = true;
