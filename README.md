@@ -1,6 +1,6 @@
 # 📮 Message Toolkit for Discord Web Client
 
-**A userscript that adds a message utility toolbar, an enhanced forwarding panel, cross-channel shortcuts, an expression collection manager, header utility controls, a server media gallery, a personal message manager, and more to the Discord web client.**
+**A userscript that adds a message utility toolbar, an enhanced forwarding panel, cross-channel shortcuts, an expression collection manager, header utility controls, a server media gallery, a personal message manager, floating image windows, and more to the Discord web client.**
 
 ---
 
@@ -14,7 +14,7 @@
 </details>
 
 > 💡 **Overview**
-> This script consists of **11 independent modules** that extend Discord's web client. The core is the **Message Utility Toolbar** — a per-message toolbar for copying text, downloading media, and converting social media URLs. Supplementary modules add forwarding shortcuts, a server media gallery, personal message management, and more. Each module can be individually enabled or disabled at any time via the **⚙️ Module Settings** panel.
+> This script consists of **12 independent modules** that extend Discord's web client. The core is the **Message Utility Toolbar** — a per-message toolbar for copying text, downloading media, and converting social media URLs. Supplementary modules add forwarding shortcuts, a server media gallery, personal message management, and more. Each module can be individually enabled or disabled at any time via the **⚙️ Module Settings** panel.
 
 ---
 
@@ -35,6 +35,7 @@
 | 🌫️ | Mute User Messages | Visually suppress messages | Right-click any message; manage panel via **Alt+B** |
 | 📝 | My Posts Manager | Browse and delete your own messages | Discord top bar icon, or press **Alt+P** |
 | 🖼 | Mosaic — Server Media Gallery | Scan and browse all channel media | Lightly tinted **🖼** button near the chat input |
+| 🪟 | Floating Image Window | Keep images and videos on screen in movable windows | **🪟 Float This Image** in the ⠿ toolbar menu, a hover pin, or drag media out of a message |
 
 > 💡 Each module operates independently. You do not need to enable all of them.
 
@@ -76,6 +77,82 @@ Accessible when opening Discord's native Forward panel.
 - **Pinned Channels**: Save frequently used channels or users to a persistent quick-access bar at the top
 - **Fuzzy Search**: Click the ⏎ icon to search using partial keywords or abbreviations, bypassing Discord's exact-match search
 - **History Log**: Automatically tracks recently forwarded destinations for quick re-selection
+
+### 🪟 Floating Image Window
+
+Keep an image or video on screen while you scroll, reply, or switch channels. Each one becomes a small window that you can move, zoom, stack, and browse.
+
+> ⚠️ **This module is off by default.** Enable it via the **⚙️ Module Settings** panel.
+
+<details open>
+  <summary><small style="color: #666;">Hide video</small></summary>
+
+  <video
+    src="https://files.catbox.moe/nq9a8l.mp4"
+    controls
+    width="800">
+  </video>
+
+</details>
+
+**Three ways to float media:**
+
+| Method | How to use | Works with | Default |
+|---|---|---|---|
+| Toolbar menu | Open the ⠿ toolbar on a message with an image and choose **🪟 Float This Image** (the first image, if there are several) | Images | Available once the module is on |
+| Hover pin | Turn on the **✨** switch next to that menu entry, then hover a large image and click the pin in its bottom-right corner | Images | Off |
+| Drag to pin | Turn on **Drag media out to float**, then drag an image or video out of a message | Images and videos | Off |
+
+> 💡 The **✨** switch, the small **⚙️** settings button, and **🗑️ Close All** sit on the same row as **Float This Image**. Open the toolbar on an image message to reach them.
+
+#### 📌 Drag to pin
+
+<details open>
+  <summary><small style="color: #666;">Hide video</small></summary>
+
+  <video
+    src="https://files.catbox.moe/96oshg.mp4"
+    controls
+    width="800">
+  </video>
+
+</details>
+
+- **Drag it out**: Drag an image or video attached to or embedded in a message. The window follows your cursor and stays where you drop it
+- **Larger by default**: Dragged-out windows open up to 500 px wide, compared with 200 px from the menu or hover pin
+- **Video handoff**: A floating video picks up at the same position and volume. With **Play animated images** on, it plays in the floating window and the copy in chat pauses. Once a video has been played, its bottom control area cannot be used to start a drag
+- **Normal drag**: Hold **Ctrl / ⌘ / Shift / Alt** to use the browser's usual drag and drop
+- **Faded pin**: While drag to pin is on, the hover pin on attachments is faded but still clickable
+
+#### Window controls
+
+- **Move**: Drag the window
+- **Zoom**: Scroll over a window to change its size, from 40 px up to 1200 px wide. Scroll zoom is not saved across reloads
+- **Hover buttons**: Download, copy the image URL, open in a new tab, open the lightbox (images only), or close. They are hidden when a window is very small
+- **Close**: Double-click an image window, or click **✕**. On videos, double-click is left to the video player, so use **✕**. **🗑️ Close All** removes every window at once
+- **Stays put**: Windows remain open when you switch channels, and their positions and stacks are restored after a page reload (restored videos start muted). Up to 60 windows can be open
+
+#### Stacking and lightbox
+
+- **Stack**: Drag one image window over another to merge them, up to 5 per stack by default. Videos do not stack
+- **Unstack**: Drag a card away, or scroll over it
+- **Move a stack**: Drag the round handle at the stack's bottom-left corner
+- **Stack buttons**: Hover over a stack to open the lightbox, download all images, or close the whole stack (no confirmation)
+- **Lightbox**: Browse all floating images in a fanned card view. Click a card or use the arrow keys to switch, scroll to zoom, drag to pan when zoomed, and press Esc to exit. Each card can be copied, downloaded, opened in a new tab, or closed
+
+#### Floating window settings
+
+Open them with the small **⚙️** button next to **Float This Image**.
+
+| Setting | What it does | Default |
+|---|---|---|
+| Throw with inertia | Windows glide after you let go and bounce off screen edges | Off |
+| Drag media out to float | Enables drag to pin | Off |
+| Play animated images | Plays animated images and floating videos; in a stack, only the top card animates | On |
+| Rotation angle | Tilt between stacked cards (0–20°) | 7 |
+| Offset distance | Spacing between stacked cards (0–40 px) | 14 |
+| Max per stack | Cards allowed in one stack (2–10) | 5 |
+| Reset to Default | Restores the three stacking values above | — |
 
 ### 🖼 Mosaic — Server Media Gallery
 
@@ -232,6 +309,7 @@ Browse, search, and batch-delete your own messages across Discord — with daily
 - **Wormhole Mode A**: Sending via Mode A causes a brief visible page transition to the target channel before returning
 - **Mosaic — Scan Coverage**: Discord's search API limits each scan to approximately 5,000 messages. On busy servers or with longer time ranges selected, scans may stop before reaching the oldest content. Using a shorter time range improves completeness
 - **Channel Scout**: Only searches messages currently loaded in Discord's DOM — messages that haven't been rendered yet are not reachable
+- **Floating Image Window**: Videos can only be floated with drag to pin, do not stack, and do not appear in the lightbox. Videos served from temporary `blob:` URLs cannot be floated. Restored windows reload media from its original link, so they may fail to load once that link expires
 - **Mute User Messages**: Author identification depends on Discord's current DOM structure. Discord UI updates may temporarily break detection until the script is patched
 - **My Posts Manager**: Search results depend on Discord's own Search API and are subject to its availability and rate limits. The module reads your session token from browser storage — only enable this on devices you trust
 - **Third-Party URL Proxies**: URL conversion features depend on external open-source services (vxtwitter, kkinstagram, fxtwitter, phixiv, etc.). These services are independent from this script and not endorsed by its author. Availability depends on the uptime of those domains. Converted links direct users to third-party proxy services, which may inspect or log traffic. Do not use these conversions if you do not trust the respective proxy services. If a proxy service goes offline, previously converted links will break
@@ -243,7 +321,7 @@ Browse, search, and batch-delete your own messages across Discord — with daily
 
 ### ⚙️ Module Toggle Panel
 
-The script's eleven modules can be enabled or disabled individually without reinstalling. Access the panel by opening the **⠿ Message Utility Toolbar** on any message and clicking the **⚙️** icon. If the toolbar itself fails to load, a small **⚙️ rescue button** appears in the bottom-right corner of Discord as a fallback.
+The script's twelve modules can be enabled or disabled individually without reinstalling. Access the panel by opening the **⠿ Message Utility Toolbar** on any message and clicking the **⚙️** icon. If the toolbar itself fails to load, a small **⚙️ rescue button** appears in the bottom-right corner of Discord as a fallback.
 
 | Module | Default State |
 |---|---|
@@ -258,6 +336,7 @@ The script's eleven modules can be enabled or disabled individually without rein
 | 🌫️ Mute User Messages | **Off** |
 | 📝 My Posts Manager | Off |
 | 🖼 Mosaic — Server Media Gallery | Off |
+| 🪟 Floating Image Window | Off |
 
 > 💡 Default states apply to **new installations only**. If you have previously used this script, your existing per-module settings are preserved and are not affected by default state changes between versions.
 
@@ -290,7 +369,7 @@ The **Message Utility Toolbar** is the primary feature. The remaining modules ar
 >
 > **My Posts Manager**: The module reads your session token from browser storage when you open the panel. A security notice appears the first time you enable this module. Only enable it on devices you trust.
 >
-> All other features — including Mode A sending, message copying, URL conversion, media downloading, forwarding, expression management, Anti-Hijack, Conceal Name, Channel Scout, Duplicate URL Checker, Mute User Messages, and Mosaic — operate entirely without any credential access.
+> All other features — including Mode A sending, message copying, URL conversion, media downloading, forwarding, expression management, Anti-Hijack, Conceal Name, Channel Scout, Duplicate URL Checker, Mute User Messages, Mosaic, and Floating Image Window — operate entirely without any credential access.
 > Reviewing the source code before enabling either feature is recommended.
 >
 > ⚠️ **Terms of Service Notice**: Using a personal user token to make automated API requests is classified as "self-botting" under Discord's Terms of Service. This carries risk of account flagging or suspension. Users who enable Wormhole Mode B or My Posts Manager do so at their own discretion and accept full responsibility for any consequences.
