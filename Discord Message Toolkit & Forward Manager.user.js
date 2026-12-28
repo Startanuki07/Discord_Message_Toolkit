@@ -10,7 +10,7 @@
 // @name:ru      Discord Message Toolkit
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      2.9.9.0
+// @version      3.0.0.0
 // @license      MIT
 // @author       Star_tanuki07
 // @description      Per-message toolbar for copying text and converting social links to embed-friendly formats (Twitter, Instagram, Pixiv, and more). Browse, search, and batch-delete your own messages with daily quota controls. Visually dim messages from specific users without blocking; save emojis, stickers, and GIFs into named collections. Also includes a forwarding panel, Wormhole sidebar shortcuts, Channel Scout search, and duplicate URL detection.
@@ -64,10 +64,9 @@
   }
 
   const SCRIPT_NAME = GM_info?.script?.name || "Discord Integrated Utilities";
-  const SCRIPT_VERSION = GM_info?.script?.version || "2.9.7.19";
+  const SCRIPT_VERSION = GM_info?.script?.version || "3.0.0.1";
 
   const GMStore = {
-
     get(key, defaultVal, json = false) {
       try {
         const raw = GM_getValue(key, undefined);
@@ -99,17 +98,6 @@
   };
 
   const NEW_FEATURES = {
-    "mod_webhook":    "1.6.0",
-    "mod_urlchecker": "1.8.0",
-    "mod_scout":      "2.2.9",
-    "mod_blacklist":  "2.2.9",
-    "mod_myposts":    "2.5.3",
-    "bl_hide_notices": "2.6.5.8",
-    "mod_floatimage": "2.8.2.17",
-
-    "fi_poker_stack": "2.9.0.0",
-
-    "ms_bulk_download": "2.9.7.0",
   };
 
   function isFeatureNew(featureKey) {
@@ -132,9 +120,7 @@
         "position:fixed", "inset:0",
         "pointer-events:none",
         "z-index:2147483647",
-
       ].join(";");
-
       document.documentElement.appendChild(p);
 
       const persistentLayer = document.createElement("div");
@@ -169,7 +155,6 @@
       if (signal.aborted) release();
       else signal.addEventListener("abort", release, { once: true });
     }
-
     const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
     const usable = (el) =>
       !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -184,7 +169,6 @@
         const step = e.shiftKey ? -1 : 1;
         const cur = list.indexOf(document.activeElement);
         const start = cur === -1 ? (e.shiftKey ? list.length - 1 : 0) : cur + step;
-
         for (let n = 0; n < list.length; n++) {
           const el = list[(((start + n * step) % list.length) + list.length) % list.length];
           el.focus({ preventScroll: true });
@@ -224,16 +208,17 @@
     return badge;
   }
 
-  function renderNewBadgeDot(featureKey) {
-    return isFeatureNew(featureKey) ? _dmtBuildBadgeDot("#23a55a") : null;
-  }
-
   const MUST_KNOW_FEATURES = {
     "fi_drag_float": "2.9.8.0",
+    "fi_eye_tip": "3.0.0.0",
+    "ms_select_mode": "2.9.9.5",
+    "ms_bulk_download": "2.9.7.0",
+    "fi_stack_handle": "2.9.9.5",
   };
 
   function isMustKnowPending(key) {
     if (!(key in MUST_KNOW_FEATURES)) return false;
+    if (key === "ms_bulk_download" && GMStore.get("newFeatureSeen_ms_bulk_download", null) !== null) return false;
     return GMStore.get("mustKnowAck_" + key, null) !== MUST_KNOW_FEATURES[key];
   }
 
@@ -262,6 +247,148 @@
       "animation:dmt-badge-pulse 2s ease-in-out infinite",
     ].join(";");
     return dot;
+  }
+
+  let _dmtTipClose = null;
+
+  function dmtEnsureTipStyle() {
+    if (document.getElementById("dmt-tip-style")) return;
+    const style = document.createElement("style");
+    style.id = "dmt-tip-style";
+    style.textContent = [
+      "button.dmt-tip-hit{position:absolute;top:0;right:0;z-index:1;width:16px;height:16px;min-width:0;margin:0;padding:0;border:0;background:transparent;cursor:pointer;}",
+      "@keyframes dmt-tip-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.3);opacity:.7}}",
+      ".dmt-tip{position:fixed;z-index:2147483647;pointer-events:auto;box-sizing:border-box;width:260px;",
+      "max-width:calc(100vw - 16px);padding:14px 16px 12px;background:#fff;color:#111;border:3px solid #111;text-align:left;",
+      "border-radius:24px 20px 26px 18px/20px 26px 18px 24px;box-shadow:6px 6px 0 rgba(0,0,0,.55);",
+      "font:600 13px/1.6 'Comic Sans MS','Comic Neue','Chalkboard SE',sans-serif;animation:dmt-tip-pop .32s ease-out;}",
+      ".dmt-tip-tail{position:absolute;top:-19px;overflow:visible;}",
+      ".dmt-tip[data-side=top] .dmt-tip-tail{top:auto;bottom:-19px;}",
+      ".dmt-tip-tail path{fill:#fff;stroke:#111;stroke-width:3;stroke-linejoin:round;}",
+      ".dmt-tip strong{display:block;font-size:15px;font-weight:800;margin-bottom:6px;color:#111;}",
+      ".dmt-tip p{margin:0 0 4px;color:#111;}",
+      ".dmt-tip button{display:block;margin:10px 0 0 auto;padding:3px 14px;background:#ffd43b;color:#111;",
+      "border:2.5px solid #111;border-radius:14px;box-shadow:2px 2px 0 #111;font:inherit;cursor:pointer;}",
+      ".dmt-tip button:active{transform:translate(2px,2px);box-shadow:none;}",
+      "@keyframes dmt-tip-pop{0%{opacity:0;transform:scale(.4) rotate(-5deg)}70%{opacity:1;transform:scale(1.05) rotate(1deg)}100%{transform:none}}",
+      "@media (prefers-reduced-motion:reduce){.dmt-tip,button.dmt-tip-hit span{animation:none!important;}}",
+    ].join("");
+    document.head.appendChild(style);
+  }
+
+  function dmtOpenTip(anchor, { title, lines }, { focusBack = null, onEnter = null, onLeave = null } = {}) {
+    _dmtTipClose?.();
+    dmtEnsureTipStyle();
+    const ac = new AbortController();
+    const make = (tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    const svg = (tag, attrs) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+      return node;
+    };
+    const bubble = document.createElement("div");
+    bubble.className = "dmt-tip";
+    bubble.setAttribute("role", "dialog");
+    bubble.setAttribute("aria-label", title);
+    const tail = svg("svg", { class: "dmt-tip-tail", width: "30", height: "21", "aria-hidden": "true" });
+    tail.append(svg("path", { d: "M3 20C11 16 17 9 19 2C19 9 21 15 27 20" }));
+    const ok = make("button", t("tip_ok"));
+    ok.type = "button";
+    bubble.append(tail, make("strong", title), ...lines.map((line) => make("p", line)), ok);
+    dmtGetPortal().appendChild(bubble);
+
+    const close = () => {
+      ac.abort();
+      bubble.remove();
+      _dmtTipClose = null;
+    };
+    const dismiss = () => {
+      close();
+      focusBack?.focus({ preventScroll: true });
+    };
+    const place = () => {
+      if (!anchor.isConnected) return;
+      const r = anchor.getBoundingClientRect();
+      const center = r.left + r.width / 2;
+      const w = bubble.offsetWidth;
+      const h = bubble.offsetHeight;
+      const below = r.bottom + 18 + h <= window.innerHeight || r.top - 18 - h < 0;
+      const left = Math.max(8, Math.min(center - w * 0.7, window.innerWidth - w - 8));
+      const mirrored = center < window.innerWidth / 2;
+      const tipX = mirrored ? 11 : 19;
+      const tailX = Math.max(6, Math.min(center - left - 3 - tipX, w - 42));
+      bubble.dataset.side = below ? "bottom" : "top";
+      bubble.style.left = `${left}px`;
+      bubble.style.top = `${below ? r.bottom + 18 : r.top - 18 - h}px`;
+      bubble.style.transformOrigin = `${tailX + 3 + tipX}px ${below ? "top" : "bottom"}`;
+      tail.style.left = `${tailX}px`;
+      tail.style.transform = `scale(${mirrored ? -1 : 1}, ${below ? 1 : -1})`;
+    };
+
+    const opts = { capture: true, signal: ac.signal };
+    ok.addEventListener("click", dismiss, { signal: ac.signal });
+    ["mousedown", "click"].forEach((type) =>
+      bubble.addEventListener(type, (e) => e.stopPropagation(), { signal: ac.signal }));
+    if (onEnter) bubble.addEventListener("mouseenter", onEnter, { signal: ac.signal });
+    if (onLeave) bubble.addEventListener("mouseleave", onLeave, { signal: ac.signal });
+    document.addEventListener("mousedown", (e) => { if (!bubble.contains(e.target)) close(); }, opts);
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      dismiss();
+    }, opts);
+    window.addEventListener("resize", place, { signal: ac.signal });
+    _dmtTipClose = close;
+    place();
+    ok.focus({ preventScroll: true });
+  }
+
+  function dmtAttachTipDot(host, key, getContent, { color = "#23a55a", offset = ["0", "0"], signal, ...tipOpts } = {}) {
+    if (!isMustKnowPending(key)) return null;
+    dmtEnsureTipStyle();
+    const hit = document.createElement("button");
+    hit.type = "button";
+    hit.className = "dmt-tip-hit";
+    hit.dataset.tip = key;
+    [hit.style.top, hit.style.right] = offset;
+    const label = getContent().title;
+    hit.title = label;
+    hit.setAttribute("aria-label", label);
+    const dot = _dmtBuildBadgeDot(color);
+    Object.assign(dot.style, { top: "3px", right: "3px", animationName: "dmt-tip-pulse" });
+    hit.append(dot);
+    hit.addEventListener("mousedown", (e) => e.stopPropagation(), { signal });
+    hit.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      ackMustKnow(key);
+      dmtOpenTip(host, getContent(), tipOpts);
+      document.querySelectorAll(`[data-tip="${key}"]`).forEach((node) => node.remove());
+    }, { signal });
+    host.appendChild(hit);
+    return hit;
+  }
+
+  function dmtWithTipDot(button, key, getContent, opts) {
+    if (!isMustKnowPending(key)) return button;
+    const wrap = document.createElement("span");
+    wrap.style.cssText = "position:relative;display:inline-flex;flex-shrink:0;";
+    wrap.appendChild(button);
+    dmtAttachTipDot(wrap, key, getContent, { focusBack: button, ...opts });
+    return wrap;
+  }
+
+  const NEW_ANNOUNCE = [];
+  function ensureBadgeSeeded() {
+    if (GMStore.get("newFeatureSeen___seeded", null) !== null) return;
+    const touched = Object.keys(NEW_FEATURES).some((k) => GMStore.get("newFeatureSeen_" + k, null) !== null);
+    if (!touched) Object.keys(NEW_FEATURES).filter((k) => !NEW_ANNOUNCE.includes(k)).forEach(markFeatureSeen);
+    GMStore.set("newFeatureSeen___seeded", true);
   }
 
   const ConfigManager = {
@@ -336,7 +463,6 @@
         appendSpace: "copyAppendSpace",
         appendNewLine: "copyAppendNewLine",
         linkText: "copyLinkText",
-
         modForwarding: "mod_forwarding",
         modMessage: "mod_message",
         modEmoji: "mod_emoji",
@@ -563,7 +689,6 @@
       },
     },
     {
-
       key:            "modFloatImage",
       storageKey:     "mod_floatimage",
       icon:           "🪟",
@@ -586,13 +711,11 @@
   function isModEnabled(storageKey) {
     const val = localStorage.getItem(storageKey);
     if (val !== null) return val !== "false";
-
     const def = MODULE_DEFS.find((m) => m.storageKey === storageKey);
     return def?.defaultEnabled === false ? false : true;
   }
   function setModEnabled(storageKey, enabled) {
     localStorage.setItem(storageKey, String(enabled));
-
     if (!enabled) ModuleCleanupRegistry.runFor(storageKey);
   }
 
@@ -639,11 +762,9 @@
   const CleanupRegistry = (() => {
     const _fns = [];
     const registry = {
-
       add(fn) {
         if (typeof fn === "function") _fns.push(fn);
       },
-
       runAll() {
         _fns.forEach((fn) => {
           try { fn(); } catch (e) {
@@ -660,13 +781,11 @@
   const ModuleCleanupRegistry = (() => {
     const _table = new Map();
     return {
-
       add(storageKey, fn) {
         if (typeof fn !== "function" || !storageKey) return;
         if (!_table.has(storageKey)) _table.set(storageKey, []);
         _table.get(storageKey).push(fn);
       },
-
       runFor(storageKey) {
         const fns = _table.get(storageKey);
         if (!fns || !fns.length) return;
@@ -764,7 +883,6 @@
     if (!stack) {
       stack = document.createElement("div");
       stack.id = "dmt-toast-stack";
-
       stack.style.pointerEvents = "auto";
       dmtGetPortal().appendChild(stack);
     }
@@ -822,7 +940,6 @@
 
   function dmtConfirm(message, opts = {}) {
     return new Promise((resolve) => {
-
       if (!document.getElementById("dmt-confirm-style")) {
         const s = document.createElement("style");
         s.id = "dmt-confirm-style";
@@ -899,11 +1016,9 @@
       const defaultCancel = _cancelMap[lang] || _cancelMap[_langKey] || "Cancel";
 
       const { confirmText = defaultOK, cancelText = defaultCancel, danger = false } = opts;
-
       const showCancel = cancelText !== null;
 
       const overlay = document.createElement("div");
-
       overlay.style.cssText = [
         "position:fixed", "inset:0", "z-index:2147483647",
         "background:rgba(0,0,0,0.6)", "backdrop-filter:blur(4px)",
@@ -927,6 +1042,16 @@
       msg.style.cssText = "white-space:pre-wrap;margin-bottom:18px;color:#dcddde;font-size:14px;line-height:1.55;";
       msg.textContent = message;
 
+      let skipRow = null, skipBox = null;
+      if (opts.dontAskLabel) {
+        skipRow = document.createElement("label");
+        skipRow.style.cssText = "display:flex;align-items:center;gap:8px;margin:-6px 0 16px;cursor:pointer;color:#b5bac1;font-size:13px;user-select:none;";
+        skipBox = document.createElement("input");
+        skipBox.type = "checkbox";
+        skipBox.style.cssText = "accent-color:#5865f2;width:14px;height:14px;margin:0;cursor:pointer;flex-shrink:0;";
+        skipRow.append(skipBox, opts.dontAskLabel);
+      }
+
       const btns = document.createElement("div");
       btns.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
 
@@ -943,9 +1068,9 @@
       const onKey = (e) => { if (e.key === "Escape") close(false); };
 
       const close = (result) => {
-
         document.removeEventListener("keydown", onKey);
         overlay.remove();
+        if (result && skipBox?.checked) opts.onDontAsk?.();
         resolve(result);
       };
 
@@ -967,9 +1092,9 @@
 
       btns.appendChild(okBtn);
       box.appendChild(msg);
+      if (skipRow) box.appendChild(skipRow);
       box.appendChild(btns);
       overlay.appendChild(box);
-
       dmtGetPortal().appendChild(overlay);
       overlay.style.pointerEvents = "auto";
 
@@ -979,7 +1104,6 @@
 
   function dmtConfirm3(message, opts = {}) {
     return new Promise((resolve) => {
-
       const lang = (typeof getConfig === "function" ? getConfig().lang : null)
         || navigator.language || "en";
       const _cancelMap = { "zh-TW": "取消", "zh-CN": "取消", ja: "キャンセル", ko: "취소", de: "Abbrechen", es: "Cancelar", "pt-BR": "Cancelar", fr: "Annuler", ru: "Отмена" };
@@ -1060,7 +1184,6 @@
 
   function dmtPrompt(message, defaultValue = "", opts = {}) {
     return new Promise((resolve) => {
-
       if (!document.getElementById("dmt-prompt-style")) {
         const s = document.createElement("style");
         s.id = "dmt-prompt-style";
@@ -1166,7 +1289,6 @@
       box.appendChild(input);
       box.appendChild(btns);
       overlay.appendChild(box);
-
       dmtGetPortal().appendChild(overlay);
       overlay.style.pointerEvents = "auto";
 
@@ -1176,7 +1298,6 @@
 
   class TranslationCacheManager {
     constructor(maxSize = 500) {
-
       this.cache = new Map();
       this.maxSize = maxSize;
     }
@@ -1184,7 +1305,6 @@
     get(key) {
       if (!this.cache.has(key)) return null;
       const value = this.cache.get(key);
-
       this.cache.delete(key);
       this.cache.set(key, value);
       return value;
@@ -1194,7 +1314,6 @@
       if (this.cache.has(key)) {
         this.cache.delete(key);
       } else if (this.cache.size >= this.maxSize) {
-
         this.cache.delete(this.cache.keys().next().value);
       }
       this.cache.set(key, value);
@@ -1276,7 +1395,6 @@
     const paramPart = paramKeys.length
       ? `:${paramKeys.sort().map(k => `${k}=${params[k]}`).join(",")}`
       : "";
-
     const cacheKey = `tOr:${lang}:${key}${paramPart}:${fallback}`;
 
     const cached = TranslationCache.get(cacheKey);
@@ -1293,13 +1411,10 @@
   const TRANSLATIONS = {
     en: {
       name: "English",
-
       __lang__: "en-US",
       later: "Later",
-      reload_now: "Reload now",
       ms_external_cant_embed: "Can't embed — file may still exist",
       ms_open_original: "Open original link ↗",
-
       fm_pinned_channels: "★ Pinned Channels",
       fm_toggle_flat: "Switch to: Flat View",
       fm_toggle_drop: "Switch to: Dropdown",
@@ -1331,36 +1446,9 @@
       fm_sec_misc:
         "• Top-left button toggles <b>Flat</b> or <b>Dropdown</b> display mode.<br>• <b>History</b> (Purple badges) auto-saves recently visited channels — click to revisit instantly.",
 
-      fm_sec_wormhole: "🌀 Wormhole — Basics",
-      fm_sec_wormhole_content:
-        "• Click <span class='help-key'>＋</span> (create button) and paste a Discord channel URL to create a Wormhole shortcut.<br>" +
-        "• <b>Click</b> a Wormhole → jump to that channel instantly.<br>" +
-        "• <b>Right-click</b> a Wormhole → context menu: rename, delete, set icon, move to group, or toggle VIP.<br>" +
-        "• <b>VIP (★)</b>: pinned Wormholes float to the top automatically.<br>" +
-        "• <b>Groups</b>: organize Wormholes into named folders via right-click → Move to Group.<br>" +
-        "• <b>Focus Mode</b>: icon-only compact view — toggle via the button at top-right of the Wormhole panel.",
-
-      fm_sec_wm_send: "✉️ Wormhole — Send Message",
-      fm_sec_wm_send_content:
-        "• <b>Right-click</b> a Wormhole → <b>Send Message Here</b> to open the message overlay.<br>" +
-        "• <b>Mode A (Navigate)</b>: switches to the target channel, injects text into Discord's editor, then returns — no API needed.<br>" +
-        "• <b>Shift+Click</b> a Wormhole → opens the overlay in the current channel (no navigation).<br>" +
-        "• Supports <b>Ctrl+V image paste</b> — images are attached and sent together with text.<br>" +
-        "• Bottom options: <b>Auto-close</b> / <b>Go to channel</b> (mutual exclusive) / <b>Show notification</b>.<br>" +
-        "• After sending, a clickable toast appears — click it to fly to the target channel.",
-
-      fm_sec_wm_api: "⚡ Wormhole — API Mode",
-      fm_sec_wm_api_content:
-        "• <b>Click the Wormhole ＋ button</b>, then choose <b>Send Mode & API Mode</b> from the settings menu to unlock the API Mode panel.<br>" +
-        "• <b>Mode B (Direct API)</b>: sends messages via Discord REST API — no page switch, faster, invisible.<br>" +
-        "• Your Token is intercepted silently in the background (from Discord's own requests) — <b>never stored or transmitted</b>, memory only, cleared on page close.<br>" +
-        "• Token detection starts automatically when Mode B is enabled — just use Discord normally and it will be captured.<br>" +
-        "• Supports image upload via <b>multipart/form-data</b> in API mode.<br>" +
-        "• If Token is lost after page refresh, the interceptor restarts automatically when you open the overlay.",
       welcome_title: "Welcome to {script}",
       select_lang_subtitle: "Please select your interface language",
       help_btn: "📖 Manual",
-      cancel_btn: "✕ Close",
       security_notice_title: "⚠️ Security Disclaimer",
       security_notice_content:
         "URL conversion features (like vxtwitter, kkinstagram) rely on third-party services.\nDo not use them if you do not trust these services.\nUsers should have the ability to identify URL safety.",
@@ -1368,51 +1456,36 @@
       reload_confirm: "Settings saved!\nReload page now to apply changes?",
       copy_text: "📋 Copy Text",
       copy_media_url: "🖼️ Copy Media URL",
-
       float_image_menu: "🪟 Float This Image",
-
       fi_hover_badge_tip: "Toggle the hover quick-button that appears on large images",
       fi_state_on: "On",
       fi_state_off: "Off",
       fi_hover_on_toast: "✨ Hover quick-button enabled — hover a large image to see it",
       fi_hover_off_toast: "Hover quick-button disabled",
-
       fi_ctrl_download: "Download",
       fi_ctrl_copy: "Copy image URL",
       fi_ctrl_copied: "📋 Image URL copied",
       fi_ctrl_newtab: "Open in new tab",
       fi_ctrl_close: "Close",
       fi_download_fail: "Download failed",
-
       fi_img_load_failed: "Image failed to load",
       fi_close_all_tip: "Close all floating image windows",
       fi_close_all_label: "🗑️ Close All",
       fi_close_all_toast: "🗑️ All floating windows closed",
-
-      fi_new_badge_tip: "New: floated images now stack together automatically",
-      fi_new_badge_label: "New",
-
       fi_stack_handle_tip: "Drag to move the whole stack",
-
       fi_lightbox_btn_tip: "Browse all floating images in a lightbox",
-
       fi_downloadall_btn_tip: "Download all images in this stack",
       fi_downloadall_toast: "⬇️ Downloading {n} images",
       fi_max_windows_toast: "⚠️ Max {n} floating windows reached — close a few first",
-
       fi_closeall_btn_tip: "Close and remove this entire stack",
-
       fi_hover_btn_tip: "Float this image",
-
       fi_lb_exit: "Exit lightbox",
-
       fi_style_badge_tip: "Adjust the stacking style (rotation, offset, stack limit)",
       fi_style_rotate_label: "Rotation angle",
       fi_style_offset_label: "Offset distance",
       fi_style_cap_label: "Max per stack",
       fi_style_reset_label: "Reset to Default",
       fi_style_reset_toast: "✨ Stacking style reset to default",
-
       fi_style_throw_label: "Throw with inertia",
       fi_style_drag_label: "Drag media out to float",
       fi_drag_hint: "Drag an attached image or video out of a message to float it. Hold Ctrl / ⌘ / Shift / Alt for a normal drag. While this is on, the pin button on attachments is faded.",
@@ -1421,9 +1494,32 @@
       fi_eye_hide: "Hide pinned media",
       fi_eye_show: "Show pinned media",
       fi_eye_empty: "No pinned media yet",
+      fi_eye_clear_hint: "Right-click: clear all pinned media",
+      fi_eye_clear_confirm: "Clear all pinned media ({n})? This can’t be undone.",
+      fi_eye_tip_title: "What does this eye do?",
+      fi_eye_left_hint: "Left-click: hide / show pinned media",
+      tip_ok: "Got it!",
+      fi_eye_menu_hint: "Middle-click: menu (download / clear all)",
+      fi_eye_clear_noask: "Don’t show again (clear immediately)",
+      fi_eye_menu_download: "Download all media",
+      fi_eye_menu_clear: "Clear all pinned media",
+      fi_eye_download_toast: "⬇️ Downloading {n} files",
+      fi_eye_download_failed: "{n} downloads failed",
+      tip_select_title: "Selecting media",
+      tip_select_click: "Turn on ☑, then click tiles to select",
+      tip_select_shift: "Shift+click selects a range",
+      tip_select_ctrl: "Ctrl / ⌘+click starts selecting right away",
+      tip_stack_title: "Image stacks",
+      tip_stack_make: "Drop one pinned image onto another to stack them",
+      tip_stack_hover: "Hover the handle: viewer, download all, close",
+      tip_bulk_split: "Large sets are split into several ZIP files",
+      tip_drag_title: "Drag to pin",
+      tip_drag_pin: "Turn this on, then drag an image or video out of a message",
+      tip_drag_native: "Hold Ctrl / ⌘ / Shift / Alt for a normal drag",
+      tip_drag_youtube: "YouTube previews can be dragged out too",
+      fi_yt_resize_hint: "Scroll on this bar to resize",
       fi_floated_stack_toast: "🪟 Added to stack ({n} images)",
       fi_style_anim_label: "Play animated images",
-
       fi_menu_info_tip:
         "Drag the window to move it, or drag it near another to stack them. When 2+ images are stacked, drag the small handle at the corner to move the whole stack. Scroll to zoom, double-click to close.",
       no_content: "⚠️ No Content",
@@ -1434,9 +1530,7 @@
       copy_hidden_format: "🙈 Copy Hidden (|| Text ||)",
       download_images: "⬇️ Download Images or Media",
       tip_download_media: "Right-click to copy media URLs. Shift+Right-click to copy with [prefix](url) format.",
-      download_zip: "📦 Download as ZIP",
       download_start: "🚀 Downloading...",
-      download_zip_start: "📦 Zipping {n} files...",
       download_fail: "❌ Download Failed",
       download_cors_fail:
         "⚠️ CORS restricted — cannot download directly. Please copy the URL and open it manually to save.",
@@ -1460,7 +1554,6 @@
       to_ddinstagram: "🔁 to ddinstagram",
       to_uuinstagram: "🔁 to uuinstagram",
       to_oginstagram: "🔁 to oginstagram",
-      to_twitterwebviewer: "🔍 to twitterwebviewer",
       to_facebook: "📘 to facebook.com",
       to_facebed: "🔁 to facebed.com",
       to_tiktok: "🎵 to tiktok.com",
@@ -1488,19 +1581,13 @@
       remove_symbol: "➖ Remove",
       remove_symbol_prompt: "Enter text to remove:",
       remove_empty: "List empty",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Click",
-      mode_desc: "Mode: {mode} (Click to toggle)",
       mode_changed: "Mode changed: {mode}",
-      export_success: "✅ Settings Exported!\n\nCopied to clipboard.",
-      import_prompt: "⬇️ Paste backup code (JSON):",
       import_success: "✅ Imported!\nRefreshing page...",
       import_fail: "❌ Import Failed: Invalid JSON.",
       insert_success: "Inserted",
       copy_success: "Copied",
       copy_fail: "Copy Failed",
       input_not_found: "Input box not found",
-      edit_link_text: "Edit Link Text",
       enter_link_text: "Enter text for link prefix (empty to remove):",
       tip_style: "Menu Style: Flat / Group",
       tip_trigger: "Trigger: Hover / Click",
@@ -1528,15 +1615,9 @@
       view_main: "Main",
       view_symbols: "Symbols",
 
-      em_title: "😊 Expression/GIF Manager",
-      em_content:
-        "• <b>Toolbar</b>: [📁] Collections | [🎯] Target Mode | [★] Quick Save.<br>• <b>Target Mode</b>: Click to pick any GIF/Sticker on screen.<br>• <b>Collections</b>: Organize into tabs. Drag tabs to reorder.<br>• <b>Shift+Click</b>: Send item without closing menu.",
-      em_picker_tip:
-        "🔍 Click any GIF/Image to save (Click background to cancel)",
       em_err_no_list: "List container not found. Please open a picker first!",
       em_btn_add_title:
         "Click: Save search keywords. Hold Shift to delete keywords continuously.",
-      em_btn_active_title: "Click: Filter by Keyword (Toggle)",
       em_btn_target_title: "Target Mode: Click any GIF/Emoji to save",
       em_btn_save_this: "Save this to Collection",
       em_no_favs: "No favorites yet",
@@ -1548,8 +1629,6 @@
       wm_name_prompt: "Enter Wormhole Name (e.g. General):",
       wm_edit_title: "Edit Wormhole: {n}",
       wm_created: "Wormhole created!",
-      wm_deleted: "Wormhole closed.",
-      wm_nav_fail: "Navigation failed, please check the URL.",
 
       wm_menu_edit: "✎ Edit Name",
       wm_menu_del: "🗑️ Close Wormhole",
@@ -1574,7 +1653,6 @@
       wm_settings_menu_title: "🌀 Wormhole Settings",
       wm_settings_create: "Create New Wormhole",
       wm_settings_send_mode: "Send Method & API Mode",
-      wm_settings_more: "More Settings (Coming Soon)",
       wm_settings_position: "Switch Wormhole Position",
       wm_settings_position_navbar: "Navigation Bar",
       wm_settings_position_titlebar: "Channel Title Bar",
@@ -1593,14 +1671,12 @@
       wm_send_cancel: "Cancel",
       wm_send_waiting: "Waiting for editor...",
       wm_send_injecting: "Sending...",
-      wm_send_success: "✅ Sent to #{name}!",
       wm_send_toast_title: "✅ Sent to #{name}",
       wm_send_toast_hint: "Click to go to channel",
       wm_send_waiting_token: "⏳ Waiting for Token…",
       wm_send_fail: "❌ Failed — editor not ready.",
       wm_send_empty: "Message cannot be empty.",
       wm_send_returning: "Returning...",
-      wm_send_hint: "Shift+Click to send without switching channel",
       wm_send_field_add:    "+ Add field",
       wm_send_field_del:    "Remove field",
       wm_send_sending_n:    "Sending {n}/{total}…",
@@ -1664,7 +1740,6 @@
       em_modal_choose_tab: "Save to which collection?",
       em_modal_create_new: "+ Create New...",
       em_col_refresh_tooltip: "Refresh all GIF previews across all tabs (re-fetch expired CDN cache)",
-
       em_settings_tooltip: "Emoji/GIF/Sticker panel settings",
       em_popout_tooltip: "Pop out as floating window",
       em_float_reset_tooltip: "Reset position & size",
@@ -1674,10 +1749,8 @@
       em_settings_recent_count_hint: "Number of recently used items shown above the panel (range: {min}-{max}). Existing history may take a few more uses to fill up to a higher count.",
       em_settings_save: "Save",
       em_settings_saved: "✨ Settings saved",
-
       em_settings_gif_cache_max: "GIF/Sticker cache limit",
       em_settings_gif_cache_max_hint: "Maximum number of permanently cached GIFs/stickers (range: {min}-{max}). Older items beyond this limit are evicted first and may show a broken-image placeholder once Discord's link expires.",
-
       em_paste_no_textbox: "Couldn't find the input box, link copied instead!",
       em_paste_send_fail: "Send failed, link copied instead",
       em_gifcache_evict_notice: "ℹ️ Cache limit reached — oldest cached items were removed. Adjust the limit in panel settings if needed.",
@@ -1691,10 +1764,6 @@
       em_refresh_track_api:    "(Discord API)",
       em_refresh_track_cdn:    "(fixcdn)",
 
-      em_tip_pick: "Set cover image",
-      em_tip_edit: "Edit note",
-      em_tip_delete: "Delete",
-
       em_menu_emoji: "Emojis",
       em_menu_sticker: "Stickers",
       em_menu_gif: "GIFs",
@@ -1702,7 +1771,6 @@
       menu_export: "📤 Export Settings (Backup)",
       menu_import: "⬇️ Import Settings (Restore)",
       menu_change_lang: "🌐 Change Language",
-
       export_modal_title: "Export Settings",
       export_modal_subtitle: "Choose which modules to include in the backup file.",
       export_select_all: "Select All",
@@ -1745,11 +1813,9 @@
       copy_media_prefixed: "✅ Copied {n} media link(s) with prefix",
       copy_media_urls: "✅ Copied {n} media link(s)",
       wormhole_reset_success: "✅ Data cleared, refreshing…",
-
       em_save_success: "Saved: {k}",
 
       wh_panel_title: "🔗 Webhook Manager",
-      wh_enable: "Enable Webhook",
       wh_tip: "Webhook Manager",
       wh_add_name_ph: "Label (e.g. Animals)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -1774,12 +1840,8 @@
       uc_duplicate_found: "⚠️ This URL was already posted — appeared {count}× in the last {limit} messages",
       uc_duplicate_found_plural: "⚠️ {n} duplicate URLs — up to {count}× in the last {limit} messages",
       uc_dom_found: "⚠️ This URL was spotted {count}× in {limit} visible messages (DOM mode · no API needed)",
-      uc_no_token: "🔍 Duplicate URL Check requires Wormhole API Mode — click ＋ then open settings to enable it",
-      uc_token_waiting: "⏳ Waiting for API Token… switch to any channel once to capture it",
       uc_fetching: "🔄 Checking for duplicate URLs…",
       uc_dismiss: "✕",
-      uc_limit_label: "Scan range:",
-      uc_limit_suffix: "messages",
 
       mod_tip_message:    "Hover any message to reveal the ⠿ button — click, long-press, or Shift+click for copy, insert, and quick actions.",
       mod_tip_forwarding: "Star channels or users to add them to a quick-jump bar at the top of the channel sidebar.",
@@ -1796,7 +1858,6 @@
 
       ms_token_warn:      "⚠️ Mosaic uses your API token to scan media. Use only on trusted devices.",
       ms_scope_server:    "Server",
-      ms_scope_channel:   "Channel",
       ms_filter_all:      "All",
       ms_chan_filter_all:   "All channels",
       ms_chan_filter_label: "Filter by channel (cached data only):",
@@ -1849,7 +1910,6 @@
       ms_btn_resume:      "Resume",
       ms_btn_stop:        "Stop",
       ms_btn_jump:        "Jump to message",
-
       ms_fav_add:         "Bookmark",
       ms_fav_remove:      "Remove bookmark",
       ms_btn_copy_media:  "Copy media URL",
@@ -1903,7 +1963,6 @@
       mp_chan_filter_label:     "Filter by channel:",
       mp_chan_filter_all:       "All channels ({n} messages)",
       search_scope_hint:     "Search is limited to the {n} messages currently loaded.",
-      fav_tab_empty_hint:       "No messages loaded yet. Switch to Browse tab first.",
       mp_empty_cta_title:       "No messages loaded yet",
       mp_empty_cta_sub:         "Click the ↻ button above to reload",
       mp_media_cta_title:       "No media loaded yet",
@@ -1936,7 +1995,6 @@
       mp_select_all_loaded:      "Select All Loaded",
       mp_token_warn:            "⚠️ This module fetches your API token from browser storage to query and delete messages. Only enable this on devices you trust.",
       mp_token_fail:            "Could not retrieve API token. Please switch to any channel once to capture it.",
-      mp_token_fetching:        "Fetching token…",
       mp_userid_fail:           "Could not retrieve your User ID.",
       mp_confirm_delete_single: "Delete this message? This cannot be undone.",
       mp_undo_deleted:          "Message deleted.",
@@ -1975,7 +2033,6 @@
       mp_page_size_n:           "{n} messages",
       mp_tasks_empty_hint:      "Go to the Browse tab, select messages, then tap \"Create delete task\" at the bottom.",
       mp_view_list:             "Switch to List view",
-      mp_view_grid:             "Switch to Grid view (media only)",
       mp_no_media:              "No media messages in this range.",
       mp_no_content:            "(no content)",
       mp_sys_pin:               "Pinned a message",
@@ -2003,7 +2060,6 @@
       mp_create_task_count:     "Selected: {n} message(s)",
       mp_create_task_quota:     "Quota: inherit global ({limit}/day)",
       mp_create_task_warn:      "⚠️ Deleted messages cannot be recovered. Task will be queued.",
-      mp_create_task_confirm:   "Create task",
       mp_create_task_schedule:  "Queue for later",
       mp_create_task_now:       "Run now",
       mp_img_expired:           "Image URL may have expired.",
@@ -2015,7 +2071,6 @@
       mp_fav_all_excluded:      "All selected messages are favorited — Task not created.",
       mp_fav_filter_label:      "Favorites",
       mp_copy_link:             "Copy message link",
-
       mp_copy_content:          "Copy content",
       mp_copy_media:            "Copy media URL",
 
@@ -2032,12 +2087,10 @@
       cs_add_tag_prompt: "Enter new tag (right-click to delete):",
       cs_float_title:   "Channel Scout (F2)",
       cs_float_label:   "Channel Scout",
-
       cs_deep_search_tip:        "Deep search (scans message history via API)",
       cs_deep_search_need_token: "Deep search requires Wormhole API mode to be enabled first",
       cs_deep_searching:         "Searching message history…",
       cs_deep_search_failed:     "Deep search failed. Please try again",
-
       cs_deep_search_token_not_ready: "Token not captured yet. Try switching channels or scrolling once, then search again",
       cs_deep_search_no_results:      "No matches found in the scanned history",
       cs_deep_search_no_channel:      "Couldn't detect the current channel. Try reopening this panel",
@@ -2052,14 +2105,12 @@
       mu_remove_toast:  "✅ Unmuted: {name}",
       mu_ctx_mute:      "🌫️ Mute messages: {name}",
       mu_ctx_unmute:    "✅ Unmute: {name}",
-      mu_shortcut:      "Alt+B to manage muted users",
       mu_temp_card_name: "Temp",
       mu_temp_card_desc: "Auto-unmute after timer",
       mu_temp_quick:    "Quick select",
       mu_temp_placeholder: "e.g. 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Mute temporarily",
       mu_temp_expired_toast: "⏰ Temp mute expired: {name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "Mute List",
       mu_settings_tab_style:   "Style Settings",
       mu_settings_clear_all:   "Clear All",
@@ -2077,13 +2128,10 @@
 
     "zh-TW": {
       name: "繁體中文",
-
       __lang__: "zh-TW",
       later: "稍後",
-      reload_now: "立即重新載入",
       ms_external_cant_embed: "無法內嵌 — 檔案可能仍存在原網站",
       ms_open_original: "開啟原始連結 ↗",
-
       fm_pinned_channels: "★ 收藏頻道",
       fm_toggle_flat: "切換至：平鋪顯示",
       fm_toggle_drop: "切換至：下拉清單",
@@ -2115,35 +2163,8 @@
       fm_sec_misc:
         "• 左上角按鈕可切換<b>平鋪</b>或<b>下拉選單</b>顯示模式。<br>• <b>歷史紀錄</b>（紫色標籤）會自動記錄最近造訪的頻道，點擊可立即跳回。",
 
-      fm_sec_wormhole: "🌀 蟲洞 — 基本操作",
-      fm_sec_wormhole_content:
-        "• 點擊 <span class='help-key'>＋</span> 建立按鈕，貼上 Discord 頻道網址即可建立蟲洞捷徑。<br>" +
-        "• <b>單擊</b>蟲洞 → 立即跳轉至該頻道。<br>" +
-        "• <b>右鍵</b>蟲洞 → 開啟選單：重新命名、刪除、設定圖示、移動到分組、切換 VIP。<br>" +
-        "• <b>VIP（★）</b>：設為 VIP 的蟲洞會自動置頂顯示。<br>" +
-        "• <b>分組</b>：透過右鍵 → 移動到分組，可將蟲洞整理進資料夾。<br>" +
-        "• <b>聚焦模式</b>：僅顯示圖示的精簡視圖，可透過蟲洞面板右上角按鈕切換。",
-
-      fm_sec_wm_send: "✉️ 蟲洞 — 傳送訊息",
-      fm_sec_wm_send_content:
-        "• <b>右鍵</b>蟲洞 → <b>在此頻道傳送訊息</b>，開啟傳訊輸入欄。<br>" +
-        "• <b>方案 A（跳頁模式）</b>：自動切換至目標頻道，將文字注入 Discord 編輯器後返回，無需 API。<br>" +
-        "• <b>Shift + 點擊</b>蟲洞 → 在當前頻道開啟輸入欄（不跳頁）。<br>" +
-        "• 支援 <b>Ctrl+V 貼上圖片</b>，圖片與文字會合併成一則訊息一起送出。<br>" +
-        "• 底部選項：<b>傳送後自動關閉</b> / <b>傳送後前往該頻道</b>（兩者互斥）/ <b>顯示傳訊通知</b>。<br>" +
-        "• 傳送成功後會出現可點擊的通知，點擊後立即飛往目標頻道。",
-
-      fm_sec_wm_api: "⚡ 蟲洞 — API 模式",
-      fm_sec_wm_api_content:
-        "• <b>單擊蟲洞 ＋ 按鈕</b>，於設定選單中選擇<b>傳訊方式與 API 模式</b>即可開啟 API 模式設定面板。<br>" +
-        "• <b>方案 B（直接 API）</b>：透過 Discord REST API 傳送訊息，無需切換頁面，速度更快、更隱匿。<br>" +
-        "• Token 由腳本在背景靜默攔截（來自 Discord 自身發出的請求），<b>絕不儲存或外傳</b>，僅存於記憶體，關閉頁面即消失。<br>" +
-        "• 啟用方案 B 後，Token 偵測會自動在背景運行，正常使用 Discord 即可自動捕獲，無需手動操作。<br>" +
-        "• API 模式支援圖片上傳（multipart/form-data），圖文可一次傳出。<br>" +
-        "• 頁面重新整理後若 Token 遺失，開啟傳訊視窗時攔截器會自動重啟。",
       select_lang_subtitle: "請選擇您的介面語言 / Please Select Language",
       help_btn: "📖 使用說明",
-      cancel_btn: "✕ 關閉",
       security_notice_title: "⚠️ 安全與免責聲明",
       security_notice_content:
         "本腳本提供的「網址轉換」功能（如 vxtwitter, kkinstagram 等）皆依賴第三方開源服務。\n若您不信任這些第三方服務，請勿點擊轉換選項。\n請使用者自行具備辨識網址安全性的能力。",
@@ -2167,8 +2188,6 @@
       fi_close_all_tip: "關閉所有浮動圖片視窗",
       fi_close_all_label: "🗑️ 全部關閉",
       fi_close_all_toast: "🗑️ 已關閉所有浮動視窗",
-      fi_new_badge_tip: "新功能：浮動的圖片現在會自動疊放在一起",
-      fi_new_badge_label: "新",
       fi_stack_handle_tip: "拖曳以移動整疊圖片",
       fi_lightbox_btn_tip: "以燈箱瀏覽所有浮動圖片",
       fi_downloadall_btn_tip: "下載這一疊所有圖片",
@@ -2191,6 +2210,30 @@
       fi_eye_hide: "隱藏釘選的媒體",
       fi_eye_show: "顯示釘選的媒體",
       fi_eye_empty: "還沒有釘選的媒體",
+      fi_eye_clear_hint: "右鍵：清除所有釘選媒體",
+      fi_eye_clear_confirm: "確定清除所有釘選媒體（{n} 個）？此操作無法復原。",
+      fi_eye_tip_title: "這顆眼睛能做什麼？",
+      fi_eye_left_hint: "左鍵：隱藏／顯示釘選的媒體",
+      tip_ok: "知道了！",
+      fi_eye_menu_hint: "中鍵：開啟選單（下載／清除全部）",
+      fi_eye_clear_noask: "不再顯示（之後直接清除）",
+      fi_eye_menu_download: "下載全部媒體",
+      fi_eye_menu_clear: "清除全部已釘選媒體",
+      fi_eye_download_toast: "⬇️ 正在下載 {n} 個檔案",
+      fi_eye_download_failed: "有 {n} 個檔案下載失敗",
+      tip_select_title: "批次選取媒體",
+      tip_select_click: "開啟 ☑ 後點格子即可勾選",
+      tip_select_shift: "Shift＋點擊：選取一段範圍",
+      tip_select_ctrl: "Ctrl／⌘＋點擊：不用開 ☑ 直接勾選",
+      tip_stack_title: "圖片疊放",
+      tip_stack_make: "把一張釘選圖片拖到另一張上就會併疊",
+      tip_stack_hover: "滑到把手上：燈箱瀏覽、下載全部、關閉",
+      tip_bulk_split: "數量多時會自動分成多個 ZIP",
+      tip_drag_title: "拖曳就能釘選",
+      tip_drag_pin: "開啟後，把訊息裡的圖片或影片拖出來即可",
+      tip_drag_native: "按住 Ctrl／⌘／Shift／Alt 拖曳＝原本的拖放",
+      tip_drag_youtube: "YouTube 預覽也能拖出成小窗",
+      fi_yt_resize_hint: "在這條列上滾動滾輪可縮放",
       fi_floated_stack_toast: "🪟 已併入疊放（共 {n} 張）",
       fi_style_anim_label: "播放動圖",
       fi_menu_info_tip: "拖曳視窗可移動位置，拖到另一張附近可疊放在一起。當 2 張以上圖片疊放時，拖曳角落的小把手即可移動整疊。滾輪可縮放，雙擊可關閉。",
@@ -2202,9 +2245,7 @@
       copy_hidden_format: "🙈 複製 隱藏格式（|| 內容 ||）",
       download_images: "⬇️ 下載本則圖片或媒體",
       tip_download_media: "右鍵可複製媒體來源網址；Shift+右鍵可複製帶「[前綴](網址)」格式的版本。",
-      download_zip: "📦 下載為 ZIP (批次打包)",
       download_start: "🚀 開始下載...",
-      download_zip_start: "📦 正在打包 {n} 個檔案...",
       download_fail: "❌ 下載失敗",
       download_cors_fail:
         "⚠️ 此縮圖受 CORS 限制，無法直接下載。請複製網址後手動開啟儲存。",
@@ -2228,7 +2269,6 @@
       to_ddinstagram: "🔁 轉為 ddinstagram",
       to_uuinstagram: "🔁 轉為 uuinstagram",
       to_oginstagram: "🔁 轉為 oginstagram",
-      to_twitterwebviewer: "🔍 轉為 twitterwebviewer",
       to_facebook: "📘 轉為 facebook.com",
       to_facebed: "🔁 轉為 facebed.com",
       to_tiktok: "🎵 轉為 tiktok.com",
@@ -2256,19 +2296,13 @@
       remove_symbol: "➖ 刪除字串",
       remove_symbol_prompt: "輸入要刪除的內容：",
       remove_empty: "無內容",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Click",
-      mode_desc: "目前: {mode} (點擊切換)",
       mode_changed: "觸發模式已變更: {mode}",
-      export_success: "✅ 設定已匯出！\n\n內容已複製到剪貼簿。",
-      import_prompt: "⬇️ 請貼上您的備份代碼 (JSON格式)：",
       import_success: "✅ 設定匯入成功！\n頁面將自動重新整理。",
       import_fail: "❌ 匯入失敗：格式錯誤。",
       insert_success: "已插入",
       copy_success: "已複製",
       copy_fail: "複製失敗",
       input_not_found: "找不到輸入框",
-      edit_link_text: "編輯連結前綴",
       enter_link_text: "輸入連結前綴文字 (留空則移除)：",
       tip_style: "選單風格: 平面 / 群組",
       tip_trigger: "觸發模式: 懸停 / 點擊",
@@ -2296,13 +2330,8 @@
       view_main: "主選單",
       view_symbols: "自定義字串",
 
-      em_title: "😊 表情/GIF 整合管理",
-      em_content:
-        "• <b>工具列</b>：[📁] 收藏庫 | [🎯] 準心選取 | [★] 關鍵字。<br>• <b>準心模式</b>：點擊後可直接選取畫面上的 GIF 或表情加入收藏。<br>• <b>收藏庫</b>：支援分頁管理，可拖曳分頁排序。<br>• <b>Shift + 點擊</b>：連續發送收藏項目不關閉面板。",
-      em_picker_tip: "🔍 請點擊畫面上的 GIF/表情 進行收藏 (點擊黑幕取消)",
       em_err_no_list: "找不到列表容器，請先開啟表情或 GIF視窗！",
       em_btn_add_title: "收藏搜尋關鍵字，按住Shift可以連續刪除關鍵字。",
-      em_btn_active_title: "點擊: 填入關鍵字 (切換)",
       em_btn_target_title: "準心模式：點擊畫面上的 GIF/表情 以直接收藏",
       em_btn_save_this: "將此項目加入收藏庫",
       em_no_favs: "尚無收藏",
@@ -2314,8 +2343,6 @@
       wm_name_prompt: "請輸入蟲洞名稱 (例如: 閒聊區)：",
       wm_edit_title: "編輯蟲洞：{n}",
       wm_created: "已建立蟲洞！",
-      wm_deleted: "已關閉蟲洞。",
-      wm_nav_fail: "導航失敗，請檢查網址。",
       wm_alert_invalid_url:
         "無效的連結！請複製 Discord 頻道網址 (包含 /channels/)。",
       wm_default_channel_name: "頻道",
@@ -2345,7 +2372,6 @@
       wm_settings_menu_title: "🌀 蟲洞設定",
       wm_settings_create: "建立新蟲洞",
       wm_settings_send_mode: "傳訊方式與 API 模式",
-      wm_settings_more: "更多設定（敬請期待）",
       wm_settings_position: "切換蟲洞顯示位置",
       wm_settings_position_navbar: "導航欄",
       wm_settings_position_titlebar: "頻道標題欄",
@@ -2364,14 +2390,12 @@
       wm_send_cancel: "取消",
       wm_send_waiting: "等待編輯器就緒...",
       wm_send_injecting: "正在傳送...",
-      wm_send_success: "✅ 已傳送到 #{name}！",
       wm_send_toast_title: "✅ 已傳送到 #{name}",
       wm_send_toast_hint: "點擊可前往該頻道",
       wm_send_waiting_token: "⏳ 等待 Token 就緒…",
       wm_send_fail: "❌ 傳送失敗，編輯器未就緒。",
       wm_send_empty: "訊息不能為空白。",
       wm_send_returning: "返回原頻道...",
-      wm_send_hint: "Shift+點擊蟲洞可在不切換頻道的情況下傳送",
       wm_send_field_add:    "+ 新增欄位",
       wm_send_field_del:    "移除欄位",
       wm_send_sending_n:    "傳送中 {n}/{total}…",
@@ -2440,9 +2464,6 @@
       em_refresh_fail:         "⚠️ 無法刷新此分頁的 GIF",
       em_refresh_track_api:    "（Discord API）",
       em_refresh_track_cdn:    "（fixcdn）",
-      em_tip_pick: "設定封面圖",
-      em_tip_edit: "編輯備註",
-      em_tip_delete: "刪除",
       em_menu_emoji: "表情符號",
       em_menu_sticker: "貼圖",
       em_menu_gif: "GIF",
@@ -2465,9 +2486,7 @@
       copy_media_prefixed: "✅ 已複製 {n} 個帶前綴媒體連結",
       copy_media_urls: "✅ 已複製 {n} 個媒體連結",
       wormhole_reset_success: "✅ 資料已清除，正在重新整理…",
-
       wh_panel_title: "🔗 Webhook 管理",
-      wh_enable: "啟用 Webhook",
       wh_tip: "Webhook 管理",
       wh_add_name_ph: "標籤（例：動物）",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -2492,13 +2511,8 @@
       uc_duplicate_found: "⚠️ 此網址已在最近 {limit} 則訊息中出現 {count} 次",
       uc_duplicate_found_plural: "⚠️ {n} 個重複網址，最多出現 {count} 次（掃描最近 {limit} 則）",
       uc_dom_found: "⚠️ 此網址在目前可見 {limit} 則訊息中出現 {count} 次（DOM 模式 · 不需 API）",
-      uc_no_token: "🔍 重複網址偵測需要蟲洞 API 模式 — 請單擊蟲洞 ＋ 鍵開啟設定",
-      uc_token_waiting: "⏳ 等待 API Token 就緒… 請切換至任意頻道一次以自動捕捉",
       uc_fetching: "🔄 正在掃描重複網址…",
       uc_dismiss: "✕",
-      uc_limit_label: "掃描範圍：",
-      uc_limit_suffix: "則訊息",
-
       welcome_title: "歡迎使用 {script}",
       em_save_success: "已儲存：{k}",
 
@@ -2517,7 +2531,6 @@
 
       ms_token_warn:      "⚠️ Mosaic 使用你的 API Token 掃描媒體，請僅在可信任的裝置上使用。",
       ms_scope_server:    "伺服器",
-      ms_scope_channel:   "頻道",
       ms_filter_all:      "全部",
       ms_chan_filter_all:   "所有頻道",
       ms_chan_filter_label: "篩選頻道（僅篩選已快取資料，不重新掃描）：",
@@ -2620,7 +2633,6 @@
       mp_load_complete:         "已載入全部 {n} 則訊息",
       mp_no_results:            "未找到訊息。",
       search_scope_hint:     "搜尋範圍僅限已載入的 {n} 則訊息。",
-      fav_tab_empty_hint:       "尚未載入任何訊息，請先切換到「瀏覽」頁籤。",
       mp_empty_cta_title:       "尚未載入任何訊息",
       mp_empty_cta_sub:         "點擊上方 ↻ 刷新鍵重新載入",
       mp_media_cta_title:       "尚未載入媒體",
@@ -2653,7 +2665,6 @@
       mp_select_all_loaded:      "全選已載入",
       mp_token_warn:            "⚠️ 此模組將從瀏覽器儲存取得 API Token，用於查詢與刪除訊息。請僅在您信任的裝置上啟用此功能。",
       mp_token_fail:            "無法取得 API Token，請切換一次頻道以促使腳本捕捉 Token。",
-      mp_token_fetching:        "取得 Token 中…",
       mp_userid_fail:           "無法取得您的 User ID。",
       mp_confirm_delete_single: "確認刪除此訊息？刪除後無法復原。",
       mp_undo_deleted:          "訊息已刪除。",
@@ -2692,7 +2703,6 @@
       mp_page_size_n:           "{n} 則",
       mp_tasks_empty_hint:      "前往「瀏覽」頁籤選取訊息，再點底部「建立刪除任務」即可建立。",
       mp_view_list:             "切換列表視圖",
-      mp_view_grid:             "切換媒體方格視圖",
       mp_no_media:              "此範圍內沒有媒體訊息。",
       mp_no_content:            "（無內容）",
       mp_sys_pin:               "置頂了一則訊息",
@@ -2720,7 +2730,6 @@
       mp_create_task_count:     "已選取：{n} 則",
       mp_create_task_quota:     "配額：繼承全域設定（{limit} 則/天）",
       mp_create_task_warn:      "⚠️ 刪除後無法復原。任務將加入佇列。",
-      mp_create_task_confirm:   "確認建立",
       mp_create_task_schedule:  "進入排程",
       mp_create_task_now:       "立刻執行",
       mp_img_expired:           "圖片連結可能已過期。",
@@ -2758,14 +2767,12 @@
       mu_remove_toast:  "✅ 已解除弱化：{name}",
       mu_ctx_mute:      "🌫️ 弱化訊息：{name}",
       mu_ctx_unmute:    "✅ 解除弱化：{name}",
-      mu_shortcut:      "Alt+B 開啟弱化管理面板",
       mu_temp_card_name: "臨時",
       mu_temp_card_desc: "計時結束自動解除",
       mu_temp_quick:    "快速選擇",
       mu_temp_placeholder: "例：3H、1D 6H、27H 20M",
       mu_temp_confirm:  "⏳ 臨時靜音",
       mu_temp_expired_toast: "⏰ 臨時靜音已到期：{name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "靜音名單",
       mu_settings_tab_style:   "樣式設定",
       mu_settings_clear_all:   "全部清除",
@@ -2800,10 +2807,8 @@
       name: "简体中文",
       __lang__: "zh-CN",
       later: "稍后",
-      reload_now: "立即重新加载",
       ms_external_cant_embed: "无法内嵌 — 文件可能仍存在原网站",
       ms_open_original: "打开原始链接 ↗",
-
       fm_pinned_channels: "★ 收藏频道",
       fm_toggle_flat: "切换至：平铺显示",
       fm_toggle_drop: "切换至：下拉菜单",
@@ -2835,37 +2840,9 @@
       fm_sec_misc:
         "• 左上角按钮可切换<b>平铺</b>或<b>下拉菜单</b>显示模式。<br>• <b>历史记录</b>（紫色标签）会自动记录最近访问的频道，点击可立即跳回。",
 
-      fm_sec_wormhole: "🌀 虫洞 — 基本操作",
-      fm_sec_wormhole_content:
-        "• 点击 <span class='help-key'>＋</span> 创建按钮，粘贴 Discord 频道网址即可创建虫洞快捷方式。<br>" +
-        "• <b>单击</b>虫洞 → 立即跳转至该频道。<br>" +
-        "• <b>右键</b>虫洞 → 打开菜单：重命名、删除、设置图标、移动到分组、切换 VIP。<br>" +
-        "• <b>VIP（★）</b>：设为 VIP 的虫洞会自动置顶显示。<br>" +
-        "• <b>分组</b>：通过右键 → 移动到分组，可将虫洞整理进文件夹。<br>" +
-        "• <b>聚焦模式</b>：仅显示图标的精简视图，可通过虫洞面板右上角按钮切换。",
-
-      fm_sec_wm_send: "✉️ 虫洞 — 发送消息",
-      fm_sec_wm_send_content:
-        "• <b>右键</b>虫洞 → <b>在此频道发送消息</b>，打开消息输入框。<br>" +
-        "• <b>方案 A（跳页模式）</b>：自动切换至目标频道，将文字注入 Discord 编辑器后返回，无需 API。<br>" +
-        "• <b>Shift + 点击</b>虫洞 → 在当前频道打开输入框（不跳页）。<br>" +
-        "• 支持 <b>Ctrl+V 粘贴图片</b>，图片与文字会合并成一条消息一起发送。<br>" +
-        "• 底部选项：<b>发送后自动关闭</b> / <b>发送后前往该频道</b>（二者互斥）/ <b>显示发送通知</b>。<br>" +
-        "• 发送成功后会出现可点击的通知，点击后立即跳转到目标频道。",
-
-      fm_sec_wm_api: "⚡ 虫洞 — API 模式",
-      fm_sec_wm_api_content:
-        "• <b>单击虫洞 ＋ 按钮</b>，在设置菜单中选择<b>发送方式与 API 模式</b>即可打开 API 模式设置面板。<br>" +
-        "• <b>方案 B（直接 API）</b>：通过 Discord REST API 发送消息，无需切换页面，速度更快、更隐蔽。<br>" +
-        "• Token 由脚本在后台静默拦截（来自 Discord 自身发出的请求），<b>绝不存储或外传</b>，仅存于内存，关闭页面即消失。<br>" +
-        "• 启用方案 B 后，Token 检测会自动在后台运行，正常使用 Discord 即可自动捕获，无需手动操作。<br>" +
-        "• API 模式支持图片上传（multipart/form-data），图文可一次发出。<br>" +
-        "• 页面刷新后若 Token 丢失，打开发送窗口时拦截器会自动重启。",
-
       welcome_title: "欢迎使用 {script}",
       select_lang_subtitle: "请选择您的界面语言",
       help_btn: "📖 使用说明",
-      cancel_btn: "✕ 关闭",
       security_notice_title: "⚠️ 安全与免责声明",
       security_notice_content:
         '本脚本提供的"网址转换"功能（如 vxtwitter, kkinstagram 等）皆依赖第三方开源服务。\n若您不信任这些第三方服务，请勿点击转换选项。\n请使用者自行具备辨识网址安全性的能力。',
@@ -2889,8 +2866,6 @@
       fi_close_all_tip: "关闭所有浮动图片窗口",
       fi_close_all_label: "🗑️ 全部关闭",
       fi_close_all_toast: "🗑️ 已关闭所有浮动窗口",
-      fi_new_badge_tip: "新功能：浮动的图片现在会自动叠放在一起",
-      fi_new_badge_label: "新",
       fi_stack_handle_tip: "拖动以移动整叠图片",
       fi_lightbox_btn_tip: "以灯箱浏览所有浮动图片",
       fi_downloadall_btn_tip: "下载这一叠所有图片",
@@ -2913,6 +2888,30 @@
       fi_eye_hide: "隐藏固定的媒体",
       fi_eye_show: "显示固定的媒体",
       fi_eye_empty: "还没有固定的媒体",
+      fi_eye_clear_hint: "右键：清除所有固定的媒体",
+      fi_eye_clear_confirm: "确定清除所有固定的媒体（{n} 个）？此操作无法撤销。",
+      fi_eye_tip_title: "这只眼睛能做什么？",
+      fi_eye_left_hint: "左键：隐藏／显示固定的媒体",
+      tip_ok: "知道了！",
+      fi_eye_menu_hint: "中键：打开菜单（下载／清除全部）",
+      fi_eye_clear_noask: "不再显示（之后直接清除）",
+      fi_eye_menu_download: "下载全部媒体",
+      fi_eye_menu_clear: "清除全部已固定媒体",
+      fi_eye_download_toast: "⬇️ 正在下载 {n} 个文件",
+      fi_eye_download_failed: "有 {n} 个文件下载失败",
+      tip_select_title: "批量选择媒体",
+      tip_select_click: "开启 ☑ 后点击格子即可勾选",
+      tip_select_shift: "Shift＋点击：选择一段范围",
+      tip_select_ctrl: "Ctrl／⌘＋点击：无需开启 ☑ 直接勾选",
+      tip_stack_title: "图片叠放",
+      tip_stack_make: "把一张固定图片拖到另一张上即可叠放",
+      tip_stack_hover: "移到把手上：灯箱浏览、下载全部、关闭",
+      tip_bulk_split: "数量多时会自动分成多个 ZIP",
+      tip_drag_title: "拖拽即可固定",
+      tip_drag_pin: "开启后，把消息里的图片或视频拖出来即可",
+      tip_drag_native: "按住 Ctrl／⌘／Shift／Alt 拖动＝原生拖放",
+      tip_drag_youtube: "YouTube 预览也能拖出成小窗",
+      fi_yt_resize_hint: "在此栏上滚动滚轮可缩放",
       fi_floated_stack_toast: "🪟 已并入叠放（共 {n} 张）",
       fi_style_anim_label: "播放动图",
       fi_menu_info_tip: "拖动窗口可移动位置，拖到另一张附近可叠放在一起。当 2 张以上图片叠放时，拖动角落的小把手即可移动整叠。滚轮可缩放，双击可关闭。",
@@ -2924,9 +2923,7 @@
       copy_hidden_format: "🙈 复制 隐藏格式（|| 内容 ||）",
       download_images: "⬇️ 下载本条图片或媒体",
       tip_download_media: "右键可复制媒体来源网址；Shift+右键可复制带「[前缀](网址)」格式的版本。",
-      download_zip: "📦 下载为 ZIP (批量打包)",
       download_start: "🚀 开始下载...",
-      download_zip_start: "📦 正在打包 {n} 个文件...",
       download_fail: "❌ 下载失败",
       download_cors_fail:
         "⚠️ 此缩略图受 CORS 限制，无法直接下载。请复制网址后手动打开保存。",
@@ -2950,7 +2947,6 @@
       to_ddinstagram: "🔁 转为 ddinstagram",
       to_uuinstagram: "🔁 转为 uuinstagram",
       to_oginstagram: "🔁 转为 oginstagram",
-      to_twitterwebviewer: "🔍 转为 twitterwebviewer",
       to_facebook: "📘 转为 facebook.com",
       to_facebed: "🔁 转为 facebed.com",
       to_tiktok: "🎵 转为 tiktok.com",
@@ -2978,19 +2974,13 @@
       remove_symbol: "➖ 删除",
       remove_symbol_prompt: "输入要删除的内容：",
       remove_empty: "无内容",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Click",
-      mode_desc: "当前: {mode} (点击切换)",
       mode_changed: "触发模式已变更: {mode}",
-      export_success: "✅ 设置已导出！\n\n内容已复制到剪贴板。",
-      import_prompt: "⬇️ 请粘贴您的备份代码 (JSON格式)：",
       import_success: "✅ 设置导入成功！\n页面将自动刷新。",
       import_fail: "❌ 导入失败：格式错误。",
       insert_success: "已插入",
       copy_success: "已复制",
       copy_fail: "复制失败",
       input_not_found: "找不到输入框",
-      edit_link_text: "编辑链接前缀",
       enter_link_text: "输入链接前缀文字 (留空则移除)：",
       tip_style: "菜单风格: 平面 / 群组",
       tip_trigger: "触发模式: 悬停 / 点击",
@@ -3018,13 +3008,8 @@
       view_main: "主菜单",
       view_symbols: "自定义字符串",
 
-      em_title: "😊 表情/GIF 整合管理",
-      em_content:
-        "• <b>工具列</b>：[📁] 收藏库 | [🎯] 准心选取 | [★] 关键字。<br>• <b>准心模式</b>：点击后可直接选取画面上的 GIF 或表情加入收藏。<br>• <b>收藏库</b>：支援分页管理，可拖曳分页排序。<br>• <b>Shift + 点击</b>：连续发送收藏项目不关闭面板。",
-      em_picker_tip: "🔍 请点击画面上的 GIF/表情 进行收藏 (点击黑幕取消)",
       em_err_no_list: "找不到列表容器，请先开启表情或 GIF窗口！",
       em_btn_add_title: "点击：收藏搜索关键词，按住 Shift 可连续删除关键词。",
-      em_btn_active_title: "点击: 填入关键字 (切换)",
       em_btn_target_title: "准心模式：点击画面上的 GIF/表情 以直接收藏",
       em_btn_save_this: "将此项目加入收藏库",
       em_no_favs: "尚无收藏",
@@ -3036,8 +3021,6 @@
       wm_name_prompt: "请输入虫洞名称 (例如: 闲聊区)：",
       wm_edit_title: "编辑虫洞：{n}",
       wm_created: "已创建虫洞！",
-      wm_deleted: "已关闭虫洞。",
-      wm_nav_fail: "导航失败，请检查网址。",
       wm_alert_invalid_url:
         "无效的链接！请复制 Discord 频道网址 (包含 /channels/)。",
       wm_default_channel_name: "频道",
@@ -3066,7 +3049,6 @@
       wm_settings_menu_title: "🌀 虫洞设置",
       wm_settings_create: "创建新虫洞",
       wm_settings_send_mode: "发送方式与 API 模式",
-      wm_settings_more: "更多设置（敬请期待）",
       wm_settings_position: "切换虫洞显示位置",
       wm_settings_position_navbar: "导航栏",
       wm_settings_position_titlebar: "频道标题栏",
@@ -3085,14 +3067,12 @@
       wm_send_cancel: "取消",
       wm_send_waiting: "等待编辑器就绪...",
       wm_send_injecting: "正在发送...",
-      wm_send_success: "✅ 已发送到 #{name}！",
       wm_send_toast_title: "✅ 已发送到 #{name}",
       wm_send_toast_hint: "点击可前往该频道",
       wm_send_waiting_token: "⏳ 等待 Token 就绪…",
       wm_send_fail: "❌ 发送失败，编辑器未就绪。",
       wm_send_empty: "消息不能为空白。",
       wm_send_returning: "返回原频道...",
-      wm_send_hint: "Shift+点击虫洞可在不切换频道的情况下发送",
       wm_send_field_add:    "+ 添加欄位",
       wm_send_field_del:    "移除欄位",
       wm_send_sending_n:    "发送中 {n}/{total}…",
@@ -3161,9 +3141,6 @@
       em_refresh_fail:         "⚠️ 无法刷新此分页的 GIF",
       em_refresh_track_api:    "（Discord API）",
       em_refresh_track_cdn:    "（fixcdn）",
-      em_tip_pick: "设置封面图",
-      em_tip_edit: "编辑备注",
-      em_tip_delete: "删除",
       em_menu_emoji: "表情符号",
       em_menu_sticker: "贴纸",
       em_menu_gif: "GIF",
@@ -3186,9 +3163,7 @@
       copy_media_prefixed: "✅ 已复制 {n} 个带前缀媒体链接",
       copy_media_urls: "✅ 已复制 {n} 个媒体链接",
       wormhole_reset_success: "✅ 数据已清除，正在刷新…",
-
       wh_panel_title: "🔗 Webhook 管理",
-      wh_enable: "启用 Webhook",
       wh_tip: "Webhook 管理",
       wh_add_name_ph: "标签（例：动物）",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -3213,12 +3188,8 @@
       uc_duplicate_found: "⚠️ 此网址已在最近 {limit} 条消息中出现 {count} 次",
       uc_duplicate_found_plural: "⚠️ {n} 个重复网址，最多出现 {count} 次（扫描最近 {limit} 条）",
       uc_dom_found: "⚠️ 此网址在当前可见 {limit} 条消息中出现 {count} 次（DOM 模式 · 无需 API）",
-      uc_no_token: "🔍 重复网址检测需要虫洞 API 模式 — 请单击虫洞 ＋ 键打开设置",
-      uc_token_waiting: "⏳ 等待 API Token 就绪… 请切换到任意频道一次以自动捕捉",
       uc_fetching: "🔄 正在扫描重复网址…",
       uc_dismiss: "✕",
-      uc_limit_label: "扫描范围：",
-      uc_limit_suffix: "条消息",
       em_save_success: "已保存：{k}",
 
       mod_tip_message:    "将鼠标悬停在任意消息上会出现 ⠿ 按钮——点击、长按或 Shift+点击可复制、填充或执行快速操作。",
@@ -3236,7 +3207,6 @@
 
       ms_token_warn:      "⚠️ Mosaic 使用你的 API Token 扫描媒体，请仅在可信任的设备上使用。",
       ms_scope_server:    "服务器",
-      ms_scope_channel:   "频道",
       ms_filter_all:      "全部",
       ms_chan_filter_all:   "所有频道",
       ms_chan_filter_label: "筛选频道（仅筛选已缓存数据，不重新扫描）：",
@@ -3340,14 +3310,12 @@
       mu_remove_toast:  "✅ 已解除弱化：{name}",
       mu_ctx_mute:      "🌫️ 弱化消息：{name}",
       mu_ctx_unmute:    "✅ 解除弱化：{name}",
-      mu_shortcut:      "Alt+B 打开弱化管理面板",
       mu_temp_card_name: "临时",
       mu_temp_card_desc: "计时结束自动解除",
       mu_temp_quick:    "快速选择",
       mu_temp_placeholder: "例：3H、1D 6H、27H 20M",
       mu_temp_confirm:  "⏳ 临时静音",
       mu_temp_expired_toast: "⏰ 临时静音已到期：{name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "静音名单",
       mu_settings_tab_style:   "样式设置",
       mu_settings_clear_all:   "全部清除",
@@ -3378,7 +3346,6 @@
       mp_load_complete:         "已加载全部 {n} 条消息",
       mp_no_results:            "未找到消息。",
       search_scope_hint:     "搜索仅限当前已加载的 {n} 条消息。",
-      fav_tab_empty_hint:       "尚未加载任何消息，请先切换到「浏览」标签页。",
       mp_empty_cta_title:       "尚未加载任何消息",
       mp_empty_cta_sub:         "点击上方 ↻ 刷新按钮重新加载",
       mp_media_cta_title:       "尚未加载任何媒体",
@@ -3411,7 +3378,6 @@
       mp_select_all_loaded:      "全选已加载",
       mp_token_warn:            "⚠️ 此模块将获取您的 API Token，请仅在可信设备上使用。",
       mp_token_fail:            "无法获取 API Token，请切换频道后重试。",
-      mp_token_fetching:        "正在获取 Token…",
       mp_userid_fail:           "无法获取用户 ID。",
       mp_confirm_delete_single: "确认删除此消息？此操作不可撤销。",
       mp_undo_deleted:          "消息已删除。",
@@ -3450,7 +3416,6 @@
       mp_page_size_n:           "{n} 条",
       mp_tasks_empty_hint:      "在「浏览」标签页选择消息后，点击「创建删除任务」。",
       mp_view_list:             "切换为列表视图",
-      mp_view_grid:             "切换为媒体网格",
       mp_no_media:              "此范围内没有媒体消息。",
       mp_no_content:            "（无内容）",
       mp_sys_pin:               "置顶消息",
@@ -3477,7 +3442,6 @@
       mp_create_task_count:     "已选：{n}",
       mp_create_task_quota:     "上限：继承全局设置（{limit} 条/天）",
       mp_create_task_warn:      "⚠️ 此操作不可撤销，任务将加入队列。",
-      mp_create_task_confirm:   "创建任务",
       mp_create_task_schedule:  "加入排程",
       mp_create_task_now:       "立即执行",
       mp_img_expired:           "图片链接可能已过期。",
@@ -3510,13 +3474,10 @@
 
     ja: {
       name: "日本語",
-
       __lang__: "ja",
       later: "後で",
-      reload_now: "今すぐ再読み込み",
       ms_external_cant_embed: "埋め込み不可 — ファイルは元のサイトにまだ存在する可能性があります",
       ms_open_original: "元のリンクを開く ↗",
-
       fm_pinned_channels: "★ お気に入り",
       fm_toggle_flat: "表示切替：タイル",
       fm_toggle_drop: "表示切替：リスト",
@@ -3548,37 +3509,9 @@
       fm_sec_misc:
         "• 左上のボタンで<b>タイル</b>または<b>ドロップダウン</b>表示モードを切り替えできます。<br>• <b>履歴</b>（紫のバッジ）は最近訪れたチャンネルを自動で記録し、クリックで即座に戻れます。",
 
-      fm_sec_wormhole: "🌀 ワームホール — 基本操作",
-      fm_sec_wormhole_content:
-        "• <span class='help-key'>＋</span> 作成ボタンをクリックして Discord チャンネルの URL を貼り付けると、ワームホールが作成されます。<br>" +
-        "• <b>クリック</b>するとそのチャンネルへ即座にジャンプします。<br>" +
-        "• <b>右クリック</b> → メニュー：名前変更・削除・アイコン設定・グループ移動・VIP 切替。<br>" +
-        "• <b>VIP（★）</b>：設定したワームホールは自動的に最上部に固定されます。<br>" +
-        "• <b>グループ</b>：右クリック → グループに移動 で、フォルダに整理できます。<br>" +
-        "• <b>フォーカスモード</b>：アイコンのみのコンパクト表示。パネル右上のボタンで切り替え。",
-
-      fm_sec_wm_send: "✉️ ワームホール — メッセージ送信",
-      fm_sec_wm_send_content:
-        "• <b>右クリック</b> → <b>このチャンネルにメッセージを送る</b> で送信オーバーレイを開きます。<br>" +
-        "• <b>プラン A（ページ移動）</b>：対象チャンネルへ自動移動し、Discordのエディタにテキストを注入して戻ります。API不要。<br>" +
-        "• <b>Shift + クリック</b>：現在のチャンネルでオーバーレイを開きます（移動なし）。<br>" +
-        "• <b>Ctrl+V 画像貼り付け</b>に対応。テキストと画像を1通にまとめて送信できます。<br>" +
-        "• 下部オプション：<b>送信後に閉じる</b> / <b>送信後チャンネルへ移動</b>（相互排他）/ <b>送信通知を表示</b>。<br>" +
-        "• 送信後にクリック可能なトーストが表示され、クリックで対象チャンネルへ即座に移動できます。",
-
-      fm_sec_wm_api: "⚡ ワームホール — API モード",
-      fm_sec_wm_api_content:
-        "• <b>ワームホール ＋ ボタンをクリック</b>し、設定メニューから<b>送信方式と API モード</b>を選択すると API モード設定パネルが開きます。<br>" +
-        "• <b>プラン B（直接 API）</b>：Discord REST API 経由でメッセージを送信。ページ切替なし、高速・ステルス動作。<br>" +
-        "• Token はスクリプトがバックグラウンドで静かに傍受します（Discord 自身のリクエストから）。<b>保存・外部送信は一切なし</b>、メモリのみ保持、ページを閉じると消去。<br>" +
-        "• プラン B を有効にすると Token 検出がバックグラウンドで自動起動。Discord を普通に使うだけで自動取得されます。<br>" +
-        "• API モードは画像アップロード（multipart/form-data）対応。テキストと画像を1回で送信。<br>" +
-        "• ページ更新後に Token が失われた場合、オーバーレイを開くと自動で再起動します。",
-
       welcome_title: "{script} へようこそ",
       select_lang_subtitle: "インターフェース言語を選択してください",
       help_btn: "📖 マニュアル",
-      cancel_btn: "✕ 閉じる",
       security_notice_title: "⚠️ セキュリティに関する免責事項",
       security_notice_content:
         "URL変換機能（vxtwitter、kkinstagramなど）はサードパーティのサービスに依存しています。\n信頼できない場合は使用しないでください。\nURLの安全性を識別できる方のみご利用ください。",
@@ -3603,8 +3536,6 @@
       fi_close_all_tip: "すべてのフロート画像ウィンドウを閉じる",
       fi_close_all_label: "🗑️ すべて閉じる",
       fi_close_all_toast: "🗑️ すべてのフロートウィンドウを閉じました",
-      fi_new_badge_tip: "新機能：フロートした画像が自動的に重なって表示されるようになりました",
-      fi_new_badge_label: "新",
       fi_stack_handle_tip: "ドラッグしてスタック全体を移動",
       fi_lightbox_btn_tip: "すべてのフロート画像をライトボックスで閲覧",
       fi_downloadall_btn_tip: "このスタックの画像をすべてダウンロード",
@@ -3627,6 +3558,30 @@
       fi_eye_hide: "ピン留めしたメディアを隠す",
       fi_eye_show: "ピン留めしたメディアを表示",
       fi_eye_empty: "ピン留めしたメディアはまだありません",
+      fi_eye_clear_hint: "右クリック：ピン留めしたメディアをすべて消去",
+      fi_eye_clear_confirm: "ピン留めしたメディアをすべて消去しますか（{n}件）？元に戻せません。",
+      fi_eye_tip_title: "この目のボタンは何？",
+      fi_eye_left_hint: "左クリック：ピン留めしたメディアを隠す／表示",
+      tip_ok: "わかった！",
+      fi_eye_menu_hint: "中クリック：メニュー（ダウンロード／すべて消去）",
+      fi_eye_clear_noask: "今後表示しない（すぐに消去）",
+      fi_eye_menu_download: "すべてのメディアをダウンロード",
+      fi_eye_menu_clear: "ピン留めをすべて消去",
+      fi_eye_download_toast: "⬇️ {n}件のファイルをダウンロード中",
+      fi_eye_download_failed: "{n}件のダウンロードに失敗しました",
+      tip_select_title: "メディアの選択",
+      tip_select_click: "☑ をオンにしてタイルをクリックで選択",
+      tip_select_shift: "Shift＋クリックで範囲選択",
+      tip_select_ctrl: "Ctrl／⌘＋クリックですぐ選択開始",
+      tip_stack_title: "画像の重ね置き",
+      tip_stack_make: "ピン留め画像を別の画像に重ねるとまとまります",
+      tip_stack_hover: "ハンドルに合わせる：ビューア・一括保存・閉じる",
+      tip_bulk_split: "件数が多い場合は複数の ZIP に分割します",
+      tip_drag_title: "ドラッグでピン留め",
+      tip_drag_pin: "オンにすると、画像や動画をメッセージからドラッグできます",
+      tip_drag_native: "Ctrl／⌘／Shift／Alt を押すと通常のドラッグ",
+      tip_drag_youtube: "YouTube のプレビューも取り出せます",
+      fi_yt_resize_hint: "このバー上でホイールを回すとサイズ変更",
       fi_floated_stack_toast: "🪟 スタックに追加しました（{n}枚）",
       fi_style_anim_label: "アニメ画像を再生",
       fi_menu_info_tip: "ウィンドウをドラッグして移動、別のウィンドウの近くにドラッグすると重ねられます。2枚以上重なっているときは、角の小さなハンドルをドラッグするとスタック全体を移動できます。スクロールでズーム、ダブルクリックで閉じます。",
@@ -3638,9 +3593,7 @@
       copy_hidden_format: "🙈 隠しテキスト (|| ... ||)",
       download_images: "⬇️ 画像またはメディアを一括ダウンロード",
       tip_download_media: "右クリックでメディアのURLをコピー。Shift+右クリックで「[接頭辞](URL)」形式でコピー。",
-      download_zip: "📦 ZIPとしてダウンロード",
       download_start: "🚀 ダウンロード中...",
-      download_zip_start: "📦 {n} ファイルを圧縮中...",
       download_fail: "❌ ダウンロード失敗",
       download_cors_fail:
         "⚠️ CORS制限により直接ダウンロードできません。URLをコピーしてブラウザで開いて保存してください。",
@@ -3664,7 +3617,6 @@
       to_ddinstagram: "🔁 ddinstagram へ",
       to_uuinstagram: "🔁 uuinstagram へ",
       to_oginstagram: "🔁 oginstagram へ",
-      to_twitterwebviewer: "🔍 twitterwebviewer へ",
       to_facebook: "📘 facebook.com へ",
       to_facebed: "🔁 facebed.com へ",
       to_tiktok: "🎵 tiktok.com へ",
@@ -3692,20 +3644,13 @@
       remove_symbol: "➖ 削除",
       remove_symbol_prompt: "削除するテキストを入力：",
       remove_empty: "リストは空です",
-      mode_hover: "🔄 ホバー",
-      mode_click: "🖱️ クリック",
-      mode_desc: "モード: {mode} (クリックで切替)",
       mode_changed: "モードを変更しました: {mode}",
-      export_success:
-        "✅ 設定をエクスポートしました！\n\nクリップボードにコピーされました。",
-      import_prompt: "⬇️ バックアップコード (JSON) を貼り付け：",
       import_success: "✅ インポート成功！\nページを更新します。",
       import_fail: "❌ インポート失敗：無効なJSONです。",
       insert_success: "挿入しました",
       copy_success: "コピーしました",
       copy_fail: "コピー失敗",
       input_not_found: "入力欄が見つかりません",
-      edit_link_text: "リンクテキストを編集",
       enter_link_text: "リンクの接頭辞を入力 (空で削除):",
       tip_style: "スタイル: フラット / グループ",
       tip_trigger: "起動: ホバー / クリック",
@@ -3733,14 +3678,9 @@
       view_main: "メインメニュー",
       view_symbols: "カスタム文字列",
 
-      em_title: "😊 表情/GIF マネージャー",
-      em_content:
-        "• <b>ツールバー</b>：[📁] コレクション | [🎯] 選択モード | [★] キーワード。<br>• <b>選択モード</b>：画面上のGIFや絵文字をクリックして保存します。<br>• <b>コレクション</b>：タブ管理に対応、ドラッグして並べ替え。<br>• <b>Shift + Click</b>：パネルを閉じずに連続送信。",
-      em_picker_tip: "🔍 画像をクリックして保存 (黒い部分でキャンセル)",
       em_err_no_list: "リストが見つかりません。ウィンドウを開いてください！",
       em_btn_add_title:
         "クリック：検索キーワードをお気に入りに追加します。Shiftキーを押しながらで連続削除できます。",
-      em_btn_active_title: "クリック: キーワードを入力 (切替)",
       em_btn_target_title: "選択モード：クリックして保存",
       em_btn_save_this: "コレクションに保存",
       em_no_favs: "お気に入りなし",
@@ -3752,8 +3692,6 @@
       wm_name_prompt: "ワームホール名を入力 (例: 雑談)：",
       wm_edit_title: "ワームホールを編集：{n}",
       wm_created: "ワームホールを作成しました！",
-      wm_deleted: "ワームホールを閉じました。",
-      wm_nav_fail: "移動に失敗しました。URLを確認してください。",
       wm_alert_invalid_url:
         "無効なリンクです！DiscordのチャンネルURL（/channels/を含む）をコピーしてください。",
       wm_default_channel_name: "チャンネル",
@@ -3785,7 +3723,6 @@
       wm_settings_menu_title: "🌀 ワームホール設定",
       wm_settings_create: "新しいワームホールを作成",
       wm_settings_send_mode: "送信方式・API モード",
-      wm_settings_more: "その他の設定（近日公開）",
       wm_settings_position: "表示位置を切り替え",
       wm_settings_position_navbar: "ナビバー",
       wm_settings_position_titlebar: "チャンネルタイトルバー",
@@ -3804,14 +3741,12 @@
       wm_send_cancel: "キャンセル",
       wm_send_waiting: "エディターの準備を待っています...",
       wm_send_injecting: "送信中...",
-      wm_send_success: "✅ #{name} に送信しました！",
       wm_send_toast_title: "✅ #{name} に送信しました",
       wm_send_toast_hint: "クリックでチャンネルへ移動",
       wm_send_waiting_token: "⏳ Token を待機中…",
       wm_send_fail: "❌ 送信失敗 — エディターが未準備です。",
       wm_send_empty: "メッセージを入力してください。",
       wm_send_returning: "元のチャンネルに戻っています...",
-      wm_send_hint: "Shift+クリックでチャンネル切替なしに送信できます",
       wm_send_field_add:    "+ フィールド追加",
       wm_send_field_del:    "フィールド削除",
       wm_send_sending_n:    "送信中 {n}/{total}…",
@@ -3881,9 +3816,6 @@
       em_refresh_fail:         "⚠️ このタブのGIFを更新できませんでした",
       em_refresh_track_api:    "（Discord API）",
       em_refresh_track_cdn:    "（fixcdn）",
-      em_tip_pick: "カバー画像を設定",
-      em_tip_edit: "メモを編集",
-      em_tip_delete: "削除",
       em_menu_emoji: "絵文字",
       em_menu_sticker: "スタンプ",
       em_menu_gif: "GIF",
@@ -3906,9 +3838,7 @@
       copy_media_prefixed: "✅ プレフィックス付きメディアリンクを {n} 件コピーしました",
       copy_media_urls: "✅ メディアリンクを {n} 件コピーしました",
       wormhole_reset_success: "✅ データを削除しました。再読み込み中…",
-
       wh_panel_title: "🔗 Webhook 管理",
-      wh_enable: "Webhook を有効化",
       wh_tip: "Webhook 管理",
       wh_add_name_ph: "ラベル（例：動物）",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -3933,12 +3863,8 @@
       uc_duplicate_found: "⚠️ この URL は直近 {limit} 件のメッセージで {count} 回投稿されています",
       uc_duplicate_found_plural: "⚠️ {n} 件の重複 URL（最大 {count} 回、直近 {limit} 件をスキャン）",
       uc_dom_found: "⚠️ この URL は表示中の {limit} 件で {count} 回確認されました（DOM モード · API 不要）",
-      uc_no_token: "🔍 URL重複チェックにはワームホール API モードが必要です — ＋ をクリックして設定を開いてください",
-      uc_token_waiting: "⏳ API Token を待機中… 任意のチャンネルに一度切り替えると自動取得されます",
       uc_fetching: "🔄 重複 URL をスキャン中…",
       uc_dismiss: "✕",
-      uc_limit_label: "スキャン範囲：",
-      uc_limit_suffix: "件",
       em_save_success: "{k} を保存しました",
 
       mod_tip_message:    "メッセージにマウスを重ねると ⠿ ボタンが表示されます——クリック・長押し・Shift+クリックでコピー・挿入・クイック操作。",
@@ -3956,7 +3882,6 @@
 
       ms_token_warn:      "⚠️ Mosaic は API トークンを使用してメディアをスキャンします。信頼できるデバイスでのみ使用してください。",
       ms_scope_server:    "サーバー",
-      ms_scope_channel:   "チャンネル",
       ms_filter_all:      "すべて",
       ms_chan_filter_all:   "すべてのチャンネル",
       ms_chan_filter_label: "チャンネルで絞り込み（キャッシュのみ、再スキャンなし）：",
@@ -4054,14 +3979,12 @@
       mu_remove_toast:  "✅ 解除しました：{name}",
       mu_ctx_mute:      "🌫️ メッセージを弱化：{name}",
       mu_ctx_unmute:    "✅ 弱化を解除：{name}",
-      mu_shortcut:      "Alt+B で弱化管理パネルを開く",
       mu_temp_card_name: "一時",
       mu_temp_card_desc: "タイマー終了後に自動解除",
       mu_temp_quick:    "クイック選択",
       mu_temp_placeholder: "例：3H、1D 6H、27H 20M",
       mu_temp_confirm:  "⏳ 一時的にミュート",
       mu_temp_expired_toast: "⏰ 一時ミュートが終了しました：{name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "ミュートリスト",
       mu_settings_tab_style:   "スタイル設定",
       mu_settings_clear_all:   "すべて削除",
@@ -4092,7 +4015,6 @@
       mp_load_complete:         "全{n}件のメッセージを読み込み済み",
       mp_no_results:            "メッセージが見つかりません。",
       search_scope_hint:     "検索は現在読み込まれている {n} 件のメッセージのみ対象です。",
-      fav_tab_empty_hint:       "まだメッセージが読み込まれていません。先に「ブラウズ」タブを開いてください。",
       mp_empty_cta_title:       "まだメッセージが読み込まれていません",
       mp_empty_cta_sub:         "上の ↻ ボタンをクリックして再読み込み",
       mp_media_cta_title:       "メディアはまだ読み込まれていません",
@@ -4125,7 +4047,6 @@
       mp_select_all_loaded:      "読み込み済みを全選択",
       mp_token_warn:            "⚠️ このモジュールはAPIトークンを取得します。信頼できる端末でのみ使用してください。",
       mp_token_fail:            "APIトークンを取得できません。チャンネルを一度切り替えてください。",
-      mp_token_fetching:        "トークン取得中…",
       mp_userid_fail:           "ユーザーIDを取得できません。",
       mp_confirm_delete_single: "このメッセージを削除しますか？この操作は元に戻せません。",
       mp_undo_deleted:          "メッセージを削除しました。",
@@ -4164,7 +4085,6 @@
       mp_page_size_n:           "{n} 件",
       mp_tasks_empty_hint:      "「ブラウズ」タブでメッセージを選択し、「削除タスクを作成」を押してください。",
       mp_view_list:             "リスト表示に切り替え",
-      mp_view_grid:             "メディアグリッド表示に切り替え",
       mp_no_media:              "この範囲にメディアメッセージはありません。",
       mp_no_content:            "（内容なし）",
       mp_sys_pin:               "メッセージをピン留めしました",
@@ -4191,7 +4111,6 @@
       mp_create_task_count:     "選択中：{n} 件",
       mp_create_task_quota:     "上限：グローバル設定を継承（{limit} 件/日）",
       mp_create_task_warn:      "⚠️ 削除後は元に戻せません。タスクはキューに追加されます。",
-      mp_create_task_confirm:   "タスクを作成",
       mp_create_task_schedule:  "スケジュールに追加",
       mp_create_task_now:       "今すぐ実行",
       mp_img_expired:           "画像URLが期限切れの可能性があります。",
@@ -4224,13 +4143,10 @@
 
     ko: {
       name: "한국어",
-
       __lang__: "ko",
       later: "나중에",
-      reload_now: "지금 새로고침",
       ms_external_cant_embed: "임베드 불가 — 파일이 원본 사이트에 아직 있을 수 있습니다",
       ms_open_original: "원본 링크 열기 ↗",
-
       fm_pinned_channels: "★ 즐겨찾기",
       fm_toggle_flat: "보기 전환: 타일",
       fm_toggle_drop: "보기 전환: 드롭다운",
@@ -4262,37 +4178,9 @@
       fm_sec_misc:
         "• 왼쪽 상단 버튼으로 <b>타일</b> 또는 <b>드롭다운</b> 표시 모드를 전환합니다.<br>• <b>기록</b>（보라색 배지）은 최근 방문한 채널을 자동으로 저장하며 클릭으로 즉시 돌아갈 수 있습니다.",
 
-      fm_sec_wormhole: "🌀 웜홀 — 기본 조작",
-      fm_sec_wormhole_content:
-        "• <span class='help-key'>＋</span> 생성 버튼을 클릭하고 Discord 채널 URL을 붙여넣으면 웜홀이 생성됩니다.<br>" +
-        "• <b>클릭</b>하면 해당 채널로 즉시 이동합니다.<br>" +
-        "• <b>우클릭</b> → 메뉴: 이름 변경, 삭제, 아이콘 설정, 그룹 이동, VIP 전환.<br>" +
-        "• <b>VIP（★）</b>：VIP로 설정한 웜홀은 자동으로 맨 위에 고정됩니다.<br>" +
-        "• <b>그룹</b>：우클릭 → 그룹으로 이동 으로 웜홀을 폴더에 정리할 수 있습니다.<br>" +
-        "• <b>포커스 모드</b>：아이콘만 표시하는 간결한 뷰. 패널 우측 상단 버튼으로 전환.",
-
-      fm_sec_wm_send: "✉️ 웜홀 — 메시지 전송",
-      fm_sec_wm_send_content:
-        "• <b>우클릭</b> → <b>이 채널에 메시지 보내기</b>로 메시지 입력창을 엽니다.<br>" +
-        "• <b>플랜 A（페이지 이동）</b>：대상 채널로 자동 이동 후 Discord 에디터에 텍스트를 주입하고 돌아옵니다. API 불필요.<br>" +
-        "• <b>Shift + 클릭</b>：현재 채널에서 입력창을 엽니다（이동 없음）.<br>" +
-        "• <b>Ctrl+V 이미지 붙여넣기</b> 지원. 이미지와 텍스트를 하나의 메시지로 함께 전송합니다.<br>" +
-        "• 하단 옵션：<b>전송 후 자동 닫기</b> / <b>전송 후 채널로 이동</b>（상호 배타）/ <b>전송 알림 표시</b>。<br>" +
-        "• 전송 후 클릭 가능한 알림이 나타나며, 클릭하면 대상 채널로 즉시 이동합니다.",
-
-      fm_sec_wm_api: "⚡ 웜홀 — API 모드",
-      fm_sec_wm_api_content:
-        "• <b>웜홀 ＋ 버튼을 클릭</b>한 후 설정 메뉴에서 <b>전송 방식 및 API 모드</b>를 선택하면 API 모드 설정 패널이 열립니다.<br>" +
-        "• <b>플랜 B（직접 API）</b>：Discord REST API를 통해 메시지를 전송. 페이지 전환 없이 빠르고 스텔스하게 동작.<br>" +
-        "• Token은 스크립트가 백그라운드에서 조용히 가로챕니다（Discord 자체 요청에서）. <b>저장·외부 전송 없음</b>，메모리에만 유지，페이지 닫으면 소거.<br>" +
-        "• 플랜 B 활성화 시 Token 감지가 자동으로 백그라운드에서 실행됩니다. Discord를 평소처럼 사용하면 자동으로 캡처됩니다.<br>" +
-        "• API 모드는 이미지 업로드（multipart/form-data）지원. 텍스트와 이미지를 한 번에 전송.<br>" +
-        "• 페이지 새로고침 후 Token이 사라진 경우, 전송 창을 열면 인터셉터가 자동으로 재시작됩니다.",
-
       welcome_title: "{script}에 오신 것을 환영합니다",
       select_lang_subtitle: "인터페이스 언어를 선택하십시오",
       help_btn: "📖 사용 설명서",
-      cancel_btn: "✕ 닫기",
       security_notice_title: "⚠️ 보안 면책 조항",
       security_notice_content:
         "URL 변환 기능(vxtwitter, kkinstagram 등)은 타사 서비스에 의존합니다.\n신뢰할 수 없는 경우 사용하지 마십시오.\n사용자는 URL 안전성을 식별할 능력이 있어야 합니다.",
@@ -4317,8 +4205,6 @@
       fi_close_all_tip: "모든 떠 있는 이미지 창 닫기",
       fi_close_all_label: "🗑️ 모두 닫기",
       fi_close_all_toast: "🗑️ 모든 떠 있는 창을 닫았습니다",
-      fi_new_badge_tip: "새 기능: 띄운 이미지가 이제 자동으로 겹쳐서 쌓입니다",
-      fi_new_badge_label: "신규",
       fi_stack_handle_tip: "드래그하여 스택 전체 이동",
       fi_lightbox_btn_tip: "떠 있는 모든 이미지를 라이트박스로 보기",
       fi_downloadall_btn_tip: "이 스택의 모든 이미지 다운로드",
@@ -4341,6 +4227,30 @@
       fi_eye_hide: "고정한 미디어 숨기기",
       fi_eye_show: "고정한 미디어 표시",
       fi_eye_empty: "아직 고정한 미디어가 없습니다",
+      fi_eye_clear_hint: "우클릭: 고정한 미디어 모두 지우기",
+      fi_eye_clear_confirm: "고정한 미디어를 모두 지울까요? ({n}개) 되돌릴 수 없습니다.",
+      fi_eye_tip_title: "이 눈 버튼은 무엇을 할까요?",
+      fi_eye_left_hint: "좌클릭: 고정한 미디어 숨기기 / 표시",
+      tip_ok: "알겠어요!",
+      fi_eye_menu_hint: "휠 클릭: 메뉴 (다운로드 / 모두 지우기)",
+      fi_eye_clear_noask: "다시 표시하지 않기 (바로 지우기)",
+      fi_eye_menu_download: "모든 미디어 다운로드",
+      fi_eye_menu_clear: "고정한 미디어 모두 지우기",
+      fi_eye_download_toast: "⬇️ 파일 {n}개 다운로드 중",
+      fi_eye_download_failed: "파일 {n}개 다운로드 실패",
+      tip_select_title: "미디어 선택",
+      tip_select_click: "☑를 켠 뒤 칸을 클릭해 선택",
+      tip_select_shift: "Shift+클릭: 범위 선택",
+      tip_select_ctrl: "Ctrl / ⌘+클릭: 바로 선택 시작",
+      tip_stack_title: "이미지 겹치기",
+      tip_stack_make: "고정한 이미지를 다른 이미지에 겹치면 묶입니다",
+      tip_stack_hover: "손잡이에 올리면: 뷰어, 모두 다운로드, 닫기",
+      tip_bulk_split: "많으면 ZIP 여러 개로 나뉩니다",
+      tip_drag_title: "끌어서 고정하기",
+      tip_drag_pin: "켜면 메시지의 이미지나 동영상을 끌어낼 수 있습니다",
+      tip_drag_native: "Ctrl / ⌘ / Shift / Alt를 누르면 기본 드래그",
+      tip_drag_youtube: "YouTube 미리보기도 끌어낼 수 있습니다",
+      fi_yt_resize_hint: "이 막대에서 휠을 돌려 크기 조절",
       fi_floated_stack_toast: "🪟 스택에 추가했습니다 ({n}개)",
       fi_style_anim_label: "움직이는 이미지 재생",
       fi_menu_info_tip: "창을 드래그하여 이동하거나, 다른 창 근처로 드래그하면 겹쳐 쌓을 수 있습니다. 2개 이상 쌓여 있을 때는 모서리의 작은 핸들을 드래그하면 스택 전체를 이동할 수 있습니다. 스크롤로 확대/축소, 더블클릭으로 닫습니다.",
@@ -4352,9 +4262,7 @@
       copy_hidden_format: "🙈 숨겨진 텍스트 복사 (|| ... ||)",
       download_images: "⬇️ 이미지 또는 미디어 일괄 다운로드",
       tip_download_media: "우클릭하면 미디어 URL을 복사합니다. Shift+우클릭하면 「[접두사](URL)」 형식으로 복사합니다.",
-      download_zip: "📦 ZIP으로 다운로드",
       download_start: "🚀 다운로드 중...",
-      download_zip_start: "📦 {n}개의 파일 압축 중...",
       download_fail: "❌ 다운로드 실패",
       download_cors_fail:
         "⚠️ CORS 제한으로 직접 다운로드할 수 없습니다. URL을 복사하여 브라우저에서 열어 저장해주세요.",
@@ -4378,7 +4286,6 @@
       to_ddinstagram: "🔁 ddinstagram으로",
       to_uuinstagram: "🔁 uuinstagram으로",
       to_oginstagram: "🔁 oginstagram으로",
-      to_twitterwebviewer: "🔍 twitterwebviewer으로",
       to_facebook: "📘 facebook.com으로",
       to_facebed: "🔁 facebed.com으로",
       to_tiktok: "🎵 tiktok.com으로",
@@ -4406,19 +4313,13 @@
       remove_symbol: "➖ 삭제",
       remove_symbol_prompt: "삭제할 텍스트 입력:",
       remove_empty: "목록이 비었습니다",
-      mode_hover: "🔄 호버",
-      mode_click: "🖱️ 클릭",
-      mode_desc: "모드: {mode} (클릭하여 전환)",
       mode_changed: "모드가 변경되었습니다: {mode}",
-      export_success: "✅ 설정 내보내기 완료!\n\n클립보드에 복사되었습니다.",
-      import_prompt: "⬇️ 백업 코드 (JSON) 붙여넣기:",
       import_success: "✅ 가져오기 성공!\n페이지를 새로고침합니다.",
       import_fail: "❌ 가져오기 실패: 잘못된 형식.",
       insert_success: "삽입됨",
       copy_success: "복사됨",
       copy_fail: "복사 실패",
       input_not_found: "입력창을 찾을 수 없습니다",
-      edit_link_text: "링크 텍스트 편집",
       enter_link_text: "링크 접두사 입력 (제거하려면 비워 두세요):",
       tip_style: "메뉴 스타일: 평면 / 그룹",
       tip_trigger: "트리거: 호버 / 클릭",
@@ -4446,14 +4347,9 @@
       view_main: "메인",
       view_symbols: "기호",
 
-      em_title: "😊 이모티콘/GIF 매니저",
-      em_content:
-        "• <b>도구 모음</b>: [📁] 컬렉션 | [🎯] 선택 모드 | [★] 키워드.<br>• <b>선택 모드</b>: 화면의 GIF나 이모티콘을 클릭하여 저장하세요.<br>• <b>컬렉션</b>: 탭 관리를 지원하며, 드래그하여 순서를 변경할 수 있습니다.<br>• <b>Shift + 클릭</b>: 패널을 닫지 않고 연속 전송.",
-      em_picker_tip: "🔍 이미지를 클릭하여 저장 (취소하려면 배경 클릭)",
       em_err_no_list: "목록을 찾을 수 없습니다. 창을 먼저 여세요!",
       em_btn_add_title:
         "클릭: 검색 키워드를 즐겨찾기에 추가합니다. Shift 키를 누른 채로 연속 삭제할 수 있습니다.",
-      em_btn_active_title: "클릭: 검색어 입력 (토글)",
       em_btn_target_title: "선택 모드: 클릭하여 저장",
       em_btn_save_this: "컬렉션에 저장",
       em_no_favs: "즐겨찾기 없음",
@@ -4465,8 +4361,6 @@
       wm_name_prompt: "웜홀 이름을 입력하세요 (예: 잡담):",
       wm_edit_title: "웜홀 편집: {n}",
       wm_created: "웜홀이 생성되었습니다!",
-      wm_deleted: "웜홀이 닫혔습니다.",
-      wm_nav_fail: "이동 실패, URL을 확인하세요.",
       wm_alert_invalid_url:
         "유효하지 않은 링크입니다! Discord 채널 URL(/channels/ 포함)을 복사하세요.",
       wm_default_channel_name: "채널",
@@ -4497,7 +4391,6 @@
       wm_settings_menu_title: "🌀 웜홀 설정",
       wm_settings_create: "새 웜홀 생성",
       wm_settings_send_mode: "전송 방식 및 API 모드",
-      wm_settings_more: "추가 설정 (출시 예정)",
       wm_settings_position: "웜홀 위치 전환",
       wm_settings_position_navbar: "내비게이션 바",
       wm_settings_position_titlebar: "채널 타이틀바",
@@ -4516,14 +4409,12 @@
       wm_send_cancel: "취소",
       wm_send_waiting: "편집기 준비 대기 중...",
       wm_send_injecting: "전송 중...",
-      wm_send_success: "✅ #{name} 에 전송되었습니다！",
       wm_send_toast_title: "✅ #{name} 에 전송되었습니다",
       wm_send_toast_hint: "클릭하면 채널로 이동",
       wm_send_waiting_token: "⏳ Token 대기 중…",
       wm_send_fail: "❌ 전송 실패 — 편집기가 준비되지 않았습니다.",
       wm_send_empty: "메시지를 입력해 주세요.",
       wm_send_returning: "원래 채널로 돌아가는 중...",
-      wm_send_hint: "Shift+클릭으로 채널 전환 없이 전송할 수 있습니다",
       wm_send_field_add:    "+ 필드 추가",
       wm_send_field_del:    "필드 제거",
       wm_send_sending_n:    "전송 중 {n}/{total}…",
@@ -4593,9 +4484,6 @@
       em_refresh_fail:         "⚠️ 이 탭의 GIF를 새로고침할 수 없습니다",
       em_refresh_track_api:    "(Discord API)",
       em_refresh_track_cdn:    "(fixcdn)",
-      em_tip_pick: "커버 이미지 설정",
-      em_tip_edit: "메모 편집",
-      em_tip_delete: "삭제",
       em_menu_emoji: "이모지",
       em_menu_sticker: "스티커",
       em_menu_gif: "GIF",
@@ -4618,9 +4506,7 @@
       copy_media_prefixed: "✅ 접두사가 포함된 미디어 링크 {n}개를 복사했습니다",
       copy_media_urls: "✅ 미디어 링크 {n}개를 복사했습니다",
       wormhole_reset_success: "✅ 데이터가 삭제되었습니다. 새로고침 중…",
-
       wh_panel_title: "🔗 Webhook 관리",
-      wh_enable: "Webhook 활성화",
       wh_tip: "Webhook 관리",
       wh_add_name_ph: "레이블 (예: 동물)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -4645,12 +4531,8 @@
       uc_duplicate_found: "⚠️ 이 URL은 최근 {limit}개 메시지에서 {count}번 게시되었습니다",
       uc_duplicate_found_plural: "⚠️ {n}개 중복 URL（최대 {count}번, 최근 {limit}개 스캔）",
       uc_dom_found: "⚠️ 이 URL이 표시된 {limit}개 메시지에서 {count}번 발견되었습니다（DOM 모드 · API 불필요）",
-      uc_no_token: "🔍 중복 URL 검사는 웜홀 API 모드가 필요합니다 — ＋ 버튼을 클릭하여 설정을 여세요",
-      uc_token_waiting: "⏳ API Token 대기 중… 임의 채널로 한 번 전환하면 자동으로 캡처됩니다",
       uc_fetching: "🔄 중복 URL 스캔 중…",
       uc_dismiss: "✕",
-      uc_limit_label: "스캔 범위：",
-      uc_limit_suffix: "개 메시지",
       em_save_success: "저장됨: {k}",
 
       cs_panel_title:    "⌨ 채널 검색",
@@ -4675,14 +4557,12 @@
       mu_ctx_unmute:    "✅ 약화 해제: {name}",
       mu_footer_left:   "메시지를 우클릭하여 약화 · hover로 미리보기",
       mu_footer_right:  "GMStore에 저장됨",
-      mu_shortcut:      "Alt+B로 약화 사용자 관리",
       mu_temp_card_name: "임시",
       mu_temp_card_desc: "타이머 종료 후 자동 해제",
       mu_temp_quick:    "빠른 선택",
       mu_temp_placeholder: "예: 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ 임시 음소거",
       mu_temp_expired_toast: "⏰ 임시 음소거 만료: {name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "음소거 목록",
       mu_settings_tab_style:   "스타일 설정",
       mu_settings_clear_all:   "전체 삭제",
@@ -4711,7 +4591,6 @@
 
       ms_token_warn:      "⚠️ Mosaic은 API 토큰을 사용하여 미디어를 스캔합니다. 신뢰할 수 있는 기기에서만 사용하세요.",
       ms_scope_server:    "서버",
-      ms_scope_channel:   "채널",
       ms_filter_all:      "전체",
       ms_chan_filter_all:   "모든 채널",
       ms_chan_filter_label: "채널 필터(캐시된 데이터만, 재스캔 없음):",
@@ -4803,7 +4682,6 @@
       mp_load_complete:         "전체 {n}개 메시지 로드 완료",
       mp_no_results:            "메시지를 찾을 수 없습니다.",
       search_scope_hint:     "검색 범위는 현재 로드된 {n}개 메시지로 제한됩니다.",
-      fav_tab_empty_hint:       "아직 메시지가 로드되지 않았습니다. 먼저 「브라우즈」 탭으로 이동하세요.",
       mp_empty_cta_title:       "아직 메시지가 로드되지 않았습니다",
       mp_empty_cta_sub:         "위의 ↻ 버튼을 클릭하여 다시 불러오세요",
       mp_media_cta_title:       "미디어가 아직 로드되지 않았습니다",
@@ -4836,7 +4714,6 @@
       mp_select_all_loaded:      "로드된 항목 전체 선택",
       mp_token_warn:            "⚠️ 이 모듈은 API 토큰을 가져옵니다. 신뢰할 수 있는 기기에서만 사용하세요.",
       mp_token_fail:            "API 토큰을 가져올 수 없습니다. 채널을 한 번 전환해 주세요.",
-      mp_token_fetching:        "토큰 가져오는 중…",
       mp_userid_fail:           "사용자 ID를 가져올 수 없습니다.",
       mp_confirm_delete_single: "이 메시지를 삭제하시겠습니까? 되돌릴 수 없습니다.",
       mp_undo_deleted:          "메시지가 삭제되었습니다.",
@@ -4875,7 +4752,6 @@
       mp_page_size_n:           "{n}개",
       mp_tasks_empty_hint:      "\"브라우즈\" 탭에서 메시지를 선택한 후 \"삭제 작업 만들기\"를 클릭하세요.",
       mp_view_list:             "목록 보기로 전환",
-      mp_view_grid:             "미디어 그리드 보기로 전환",
       mp_no_media:              "이 범위에 미디어 메시지가 없습니다.",
       mp_no_content:            "(내용 없음)",
       mp_sys_pin:               "메시지를 고정했습니다",
@@ -4902,7 +4778,6 @@
       mp_create_task_count:     "선택됨: {n}개",
       mp_create_task_quota:     "한도: 전역 설정 상속 ({limit}개/일)",
       mp_create_task_warn:      "⚠️ 삭제 후 복구할 수 없습니다. 작업이 대기열에 추가됩니다.",
-      mp_create_task_confirm:   "작업 만들기",
       mp_create_task_schedule:  "예약에 추가",
       mp_create_task_now:       "지금 실행",
       mp_img_expired:           "이미지 URL이 만료되었을 수 있습니다.",
@@ -4935,13 +4810,10 @@
 
     es: {
       name: "Español",
-
       __lang__: "es-ES",
       later: "Más tarde",
-      reload_now: "Recargar ahora",
       ms_external_cant_embed: "No se puede incrustar — el archivo aún podría existir en el sitio original",
       ms_open_original: "Abrir enlace original ↗",
-
       fm_pinned_channels: "★ Canales fijados",
       fm_toggle_flat: "Cambiar a: Vista plana",
       fm_toggle_drop: "Cambiar a: Desplegable",
@@ -4973,31 +4845,9 @@
       fm_sec_misc:
         "• El botón superior izquierdo alterna el modo <b>Plano</b> o <b>Desplegable</b>.<br>• El <b>Historial</b> (etiquetas moradas) guarda automáticamente los canales visitados recientemente.",
 
-      fm_sec_wormhole: "🌀 Agujero de gusano — Básico",
-      fm_sec_wormhole_content:
-        "• Haz clic en <span class='help-key'>＋</span> y pega una URL de canal de Discord para crear un acceso directo.<br>" +
-        "• <b>Clic</b> en un agujero de gusano → salta instantáneamente a ese canal.<br>" +
-        "• <b>Clic derecho</b> → menú: renombrar, eliminar, icono, mover a grupo o alternar VIP.<br>" +
-        "• <b>VIP (★)</b>: los agujeros fijados flotan arriba automáticamente.<br>" +
-        "• <b>Grupos</b>: organiza agujeros en carpetas con nombre.<br>" +
-        "• <b>Modo enfoque</b>: vista compacta solo con iconos.",
-      fm_sec_wm_send: "✉️ Agujero de gusano — Enviar mensaje",
-      fm_sec_wm_send_content:
-        "• <b>Clic derecho</b> → <b>Enviar mensaje aquí</b> para abrir el panel.<br>" +
-        "• <b>Modo A (Navegar)</b>: cambia al canal destino, inyecta texto y regresa.<br>" +
-        "• <b>Shift+Clic</b> → abre el panel en el canal actual.<br>" +
-        "• Admite <b>pegar imágenes con Ctrl+V</b>.<br>" +
-        "• Opciones inferiores: <b>Cierre automático</b> / <b>Ir al canal</b> / <b>Mostrar notificación</b>.",
-      fm_sec_wm_api: "⚡ Agujero de gusano — Modo API",
-      fm_sec_wm_api_content:
-        "• <b>Haz clic en el botón ＋</b> y elige <b>Modo de envío y Modo API</b> en el menú de ajustes para abrir el panel del Modo API.<br>" +
-        "• <b>Modo B (API directa)</b>: envía mensajes vía Discord REST API sin cambiar de página.<br>" +
-        "• El token se intercepta silenciosamente en memoria — <b>nunca se almacena ni transmite</b>.<br>" +
-        "• Se borra al cerrar la página.",
       welcome_title: "Bienvenido a {script}",
       select_lang_subtitle: "Por favor, selecciona el idioma de la interfaz",
       help_btn: "📖 Manual",
-      cancel_btn: "✕ Cerrar",
       security_notice_title: "⚠️ Aviso de seguridad",
       security_notice_content:
         "Las funciones de conversión de URL (como vxtwitter, kkinstagram) dependen de servicios de terceros.\nNo las uses si no confías en dichos servicios.\nLos usuarios deben ser capaces de identificar la seguridad de las URL.",
@@ -5022,8 +4872,6 @@
       fi_close_all_tip: "Cerrar todas las ventanas de imágenes flotantes",
       fi_close_all_label: "🗑️ Cerrar todo",
       fi_close_all_toast: "🗑️ Todas las ventanas flotantes cerradas",
-      fi_new_badge_tip: "Novedad: las imágenes flotantes ahora se apilan automáticamente",
-      fi_new_badge_label: "Nuevo",
       fi_stack_handle_tip: "Arrastra para mover toda la pila",
       fi_lightbox_btn_tip: "Ver todas las imágenes flotantes en un visor",
       fi_downloadall_btn_tip: "Descargar todas las imágenes de esta pila",
@@ -5046,6 +4894,30 @@
       fi_eye_hide: "Ocultar multimedia fijada",
       fi_eye_show: "Mostrar multimedia fijada",
       fi_eye_empty: "Aún no hay multimedia fijada",
+      fi_eye_clear_hint: "Clic derecho: borrar toda la multimedia fijada",
+      fi_eye_clear_confirm: "¿Borrar toda la multimedia fijada ({n})? No se puede deshacer.",
+      fi_eye_tip_title: "¿Qué hace este ojo?",
+      fi_eye_left_hint: "Clic izquierdo: ocultar / mostrar la multimedia fijada",
+      tip_ok: "¡Entendido!",
+      fi_eye_menu_hint: "Clic central: menú (descargar / borrar todo)",
+      fi_eye_clear_noask: "No volver a mostrar (borrar al instante)",
+      fi_eye_menu_download: "Descargar toda la multimedia",
+      fi_eye_menu_clear: "Borrar toda la multimedia fijada",
+      fi_eye_download_toast: "⬇️ Descargando {n} archivos",
+      fi_eye_download_failed: "Fallaron {n} descargas",
+      tip_select_title: "Seleccionar multimedia",
+      tip_select_click: "Activa ☑ y haz clic en las casillas",
+      tip_select_shift: "Mayús+clic selecciona un rango",
+      tip_select_ctrl: "Ctrl / ⌘+clic selecciona directamente",
+      tip_stack_title: "Pilas de imágenes",
+      tip_stack_make: "Suelta una imagen fijada sobre otra para apilarlas",
+      tip_stack_hover: "En el asa: visor, descargar todo y cerrar",
+      tip_bulk_split: "Si hay muchos, se dividen en varios ZIP",
+      tip_drag_title: "Arrastra para fijar",
+      tip_drag_pin: "Actívalo y arrastra una imagen o vídeo fuera del mensaje",
+      tip_drag_native: "Mantén Ctrl / ⌘ / Mayús / Alt para el arrastre normal",
+      tip_drag_youtube: "También puedes arrastrar vistas previas de YouTube",
+      fi_yt_resize_hint: "Usa la rueda sobre esta barra para cambiar el tamaño",
       fi_floated_stack_toast: "🪟 Añadida a la pila ({n} imágenes)",
       fi_style_anim_label: "Reproducir imágenes animadas",
       fi_menu_info_tip: "Arrastra la ventana para moverla, o llévala junto a otra para apilarlas. Con 2 o más imágenes apiladas, arrastra el pequeño tirador de la esquina para mover toda la pila. Desplaza la rueda para hacer zoom y haz doble clic para cerrar.",
@@ -5057,9 +4929,7 @@
       copy_hidden_format: "🙈 Texto oculto (|| ... ||)",
       download_images: "⬇️ Descargar imágenes/medios",
       tip_download_media: "Clic derecho para copiar las URL de los medios. Shift+clic derecho para copiar en formato [prefijo](url).",
-      download_zip: "📦 Descargar como ZIP",
       download_start: "🚀 Descargando...",
-      download_zip_start: "📦 Comprimiendo {n} archivos...",
       download_fail: "❌ Error al descargar",
       download_cors_fail:
         "⚠️ CORS impide la descarga directa. Copia la URL y ábrela en el navegador.",
@@ -5083,7 +4953,6 @@
       to_ddinstagram: "🔁 ddinstagram",
       to_uuinstagram: "🔁 uuinstagram",
       to_oginstagram: "🔁 oginstagram",
-      to_twitterwebviewer: "🔍 twitterwebviewer",
       to_facebook: "📘 facebook.com",
       to_facebed: "🔁 facebed.com",
       to_tiktok: "🎵 tiktok.com",
@@ -5111,20 +4980,13 @@
       remove_symbol: "➖ Eliminar",
       remove_symbol_prompt: "Introduce el texto a eliminar:",
       remove_empty: "La lista está vacía",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Clic",
-      mode_desc: "Modo: {mode} (clic para cambiar)",
       mode_changed: "Modo cambiado: {mode}",
-      export_success:
-        "✅ ¡Configuración exportada!\n\nCopiada al portapapeles.",
-      import_prompt: "⬇️ Pega el código de respaldo (JSON):",
       import_success: "✅ ¡Importación exitosa!\nRecargando página.",
       import_fail: "❌ Error de importación: JSON inválido.",
       insert_success: "Insertado",
       copy_success: "Copiado",
       copy_fail: "Error al copiar",
       input_not_found: "Cuadro de texto no encontrado",
-      edit_link_text: "Editar prefijo de enlace",
       enter_link_text: "Introduce el prefijo del enlace (vacío para eliminar):",
       tip_style: "Estilo de menú: Plano / Grupo",
       tip_trigger: "Activación: Hover / Clic",
@@ -5152,15 +5014,9 @@
       view_main: "Menú principal",
       view_symbols: "Cadenas personalizadas",
 
-      em_title: "😊 Gestión integrada de expresiones/GIF",
-      em_content:
-        "• <b>Barra</b>: [📁] Colección | [🎯] Modo mira | [★] Palabras clave.<br>• <b>Modo mira</b>: selecciona directamente GIFs o emojis de la pantalla.<br>• <b>Shift+Clic</b>: enviar consecutivamente sin cerrar el panel.",
-      em_picker_tip:
-        "🔍 Haz clic en el GIF/emoji (clic en el fondo para cancelar)",
       em_err_no_list:
         "No se encontró el contenedor de lista. ¡Abre primero la ventana de emoji o GIF!",
       em_btn_add_title: "Guardar palabra clave de búsqueda",
-      em_btn_active_title: "Clic: rellenar palabra clave (alternar)",
       em_btn_target_title: "Modo mira: clic en GIF/emoji para guardar",
       em_btn_save_this: "Añadir este elemento a la colección",
       em_no_favs: "Sin favoritos aún",
@@ -5168,7 +5024,6 @@
       em_note_prompt: "Nota:",
       em_set_cover_success: "¡Imagen de portada establecida!",
 
-      wm_nav_fail: "Error de navegación. Comprueba la URL.",
       wm_alert_invalid_url:
         "¡URL inválida! Por favor copia una URL de canal de Discord (que contenga /channels/).",
       wm_default_channel_name: "Canal",
@@ -5198,7 +5053,6 @@
       wm_settings_menu_title: "🌀 Ajustes del agujero de gusano",
       wm_settings_create: "Crear nuevo agujero de gusano",
       wm_settings_send_mode: "Método de envío y Modo API",
-      wm_settings_more: "Más ajustes (próximamente)",
       wm_settings_position: "Cambiar posición",
       wm_settings_position_navbar: "Barra de navegación",
       wm_settings_position_titlebar: "Barra de título del canal",
@@ -5217,14 +5071,12 @@
       wm_send_cancel: "Cancelar",
       wm_send_waiting: "Esperando al editor...",
       wm_send_injecting: "Enviando...",
-      wm_send_success: "✅ ¡Enviado a #{name}!",
       wm_send_toast_title: "✅ Enviado a #{name}",
       wm_send_toast_hint: "Clic para ir al canal",
       wm_send_waiting_token: "⏳ Esperando Token…",
       wm_send_fail: "❌ Error — editor no listo.",
       wm_send_empty: "El mensaje no puede estar vacío.",
       wm_send_returning: "Volviendo...",
-      wm_send_hint: "Shift+Clic para enviar sin cambiar de canal",
       wm_send_mode_api: "⚡ Modo API",
       wm_send_mode_nav: "🔀 Modo navegación",
       wm_send_mode_desc_api: "Envío directo, sin cambio de canal",
@@ -5276,9 +5128,6 @@
       em_col_rename_prompt: "Renombrar pestaña",
       em_modal_choose_tab: "¿En qué colección guardar?",
       em_modal_create_new: "+ Crear nueva...",
-      em_tip_pick: "Establecer imagen de portada",
-      em_tip_edit: "Editar nota",
-      em_tip_delete: "Eliminar",
       em_menu_emoji: "Emojis",
       em_menu_sticker: "Stickers",
       em_menu_gif: "GIFs",
@@ -5301,9 +5150,7 @@
       copy_media_prefixed: "✅ {n} enlace(s) de medios con prefijo copiado(s)",
       copy_media_urls: "✅ {n} enlace(s) de medios copiado(s)",
       wormhole_reset_success: "✅ Datos eliminados, recargando…",
-
       wh_panel_title: "🔗 Gestión de Webhook",
-      wh_enable: "Activar Webhook",
       wh_tip: "Gestión de Webhook",
       wh_add_name_ph: "Etiqueta (ej: Animales)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -5340,18 +5187,13 @@
       uc_duplicate_found: "⚠️ Esta URL ya fue publicada — apareció {count}× en los últimos {limit} mensajes",
       uc_duplicate_found_plural: "⚠️ {n} URLs duplicadas — hasta {count}× en los últimos {limit} mensajes",
       uc_dom_found: "⚠️ Esta URL apareció {count}× en {limit} mensajes visibles (modo DOM · sin API)",
-      uc_no_token: "🔍 La verificación de URL duplicada requiere el modo API de Wormhole — haz clic en ＋ y ábrelo desde los ajustes",
-      uc_token_waiting: "⏳ Esperando API Token… cambia a cualquier canal una vez para capturarlo",
       uc_fetching: "🔄 Buscando URLs duplicadas…",
       uc_dismiss: "✕",
-      uc_limit_label: "Rango de escaneo:",
-      uc_limit_suffix: "mensajes",
 
       wm_url_prompt: "Introduce la URL completa del canal de Discord:",
       wm_name_prompt: "Introduce el nombre del Wormhole (ej. General):",
       wm_edit_title: "Editar Wormhole: {n}",
       wm_created: "¡Wormhole creado!",
-      wm_deleted: "Wormhole cerrado.",
 
       cs_panel_title:   "⌨ Búsqueda de canal",
       cs_placeholder:   "Escribe una palabra clave para buscar mensajes…",
@@ -5375,14 +5217,12 @@
       mu_ctx_unmute:    "✅ Reactivar: {name}",
       mu_footer_left:   "Clic derecho en mensaje para atenuar · hover para vista previa",
       mu_footer_right:  "Guardado en GMStore",
-      mu_shortcut:      "Alt+B para gestionar usuarios atenuados",
       mu_temp_card_name: "Temporal",
       mu_temp_card_desc: "Se desactiva al terminar",
       mu_temp_quick:    "Selección rápida",
       mu_temp_placeholder: "ej: 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Silenciar temporalmente",
       mu_temp_expired_toast: "⏰ Silencio temporal expirado: {name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "Lista de atenuados",
       mu_settings_tab_style:   "Configuración de estilo",
       mu_settings_clear_all:   "Borrar todo",
@@ -5434,7 +5274,6 @@
       mp_load_complete:         "Los {n} mensajes cargados",
       mp_no_results:            "No se encontraron mensajes.",
       search_scope_hint:     "La búsqueda se limita a los {n} mensajes cargados.",
-      fav_tab_empty_hint:       "Aún no se han cargado mensajes. Ve primero a la pestaña Explorar.",
       mp_empty_cta_title:       "No hay mensajes cargados",
       mp_empty_cta_sub:         "Haz clic en el botón ↻ de arriba para recargar",
       mp_media_cta_title:       "No hay medios cargados",
@@ -5467,7 +5306,6 @@
       mp_select_all_loaded:      "Seleccionar todo lo cargado",
       mp_token_warn:            "⚠️ Este módulo obtiene tu token de API. Úsalo solo en dispositivos de confianza.",
       mp_token_fail:            "No se pudo obtener el token de API. Cambia de canal y vuelve a intentarlo.",
-      mp_token_fetching:        "Obteniendo token…",
       mp_userid_fail:           "No se pudo obtener el ID de usuario.",
       mp_confirm_delete_single: "¿Eliminar este mensaje? Esta acción no se puede deshacer.",
       mp_undo_deleted:          "Mensaje eliminado.",
@@ -5505,7 +5343,6 @@
       mp_page_size_n:           "{n} mensajes",
       mp_tasks_empty_hint:      "Selecciona mensajes en «Explorar» y pulsa «Crear tarea de eliminación».",
       mp_view_list:             "Cambiar a vista de lista",
-      mp_view_grid:             "Cambiar a cuadrícula de medios",
       mp_no_media:              "No hay mensajes multimedia en este ámbito.",
       mp_no_content:            "(sin contenido)",
       mp_sys_pin:               "Mensaje fijado",
@@ -5532,7 +5369,6 @@
       mp_create_task_count:     "Seleccionados: {n}",
       mp_create_task_quota:     "Límite: hereda configuración global ({limit}/día)",
       mp_create_task_warn:      "⚠️ Esta acción no se puede deshacer. La tarea se añadirá a la cola.",
-      mp_create_task_confirm:   "Crear tarea",
       mp_create_task_schedule:  "Programar para después",
       mp_create_task_now:       "Ejecutar ahora",
       mp_img_expired:           "La URL de la imagen puede haber caducado.",
@@ -5549,7 +5385,6 @@
       mod_tip_floatimage: "Muestra cualquier imagen de un mensaje en una ventana flotante que puedes arrastrar. Haz doble clic en una ventana para cerrarla.",
       ms_token_warn:            "⚠️ Mosaic usa tu token de API para escanear archivos multimedia. Úsalo solo en entornos de confianza.",
       ms_scope_server:          "Servidor",
-      ms_scope_channel:         "Canal",
       ms_filter_all:            "Todos",
       ms_chan_filter_all:       "Todos los canales",
       ms_chan_filter_label:     "Filtrar por canal (solo datos en caché):",
@@ -5651,10 +5486,8 @@
       name: "Português (Brasil)",
       __lang__: "pt-BR",
       later: "Mais tarde",
-      reload_now: "Recarregar agora",
       ms_external_cant_embed: "Não é possível incorporar — o arquivo pode ainda existir no site original",
       ms_open_original: "Abrir link original ↗",
-
       fm_pinned_channels: "★ Canais fixados",
       fm_toggle_flat: "Alternar para: Vista plana",
       fm_toggle_drop: "Alternar para: Menu suspenso",
@@ -5686,31 +5519,9 @@
       fm_sec_misc:
         "• O botão superior esquerdo alterna o modo <b>Plano</b> ou <b>Suspenso</b>.<br>• O <b>Histórico</b> (etiquetas roxas) salva automaticamente os canais visitados recentemente.",
 
-      fm_sec_wormhole: "🌀 Buraco de minhoca — Básico",
-      fm_sec_wormhole_content:
-        "• Clique em <span class='help-key'>＋</span> e cole uma URL de canal do Discord para criar um atalho.<br>" +
-        "• <b>Clique</b> em um buraco → pula instantaneamente para esse canal.<br>" +
-        "• <b>Botão direito</b> → menu: renomear, excluir, ícone, mover para grupo ou alternar VIP.<br>" +
-        "• <b>VIP (★)</b>: buracos fixados flutuam automaticamente para o topo.<br>" +
-        "• <b>Grupos</b>: organize buracos em pastas.<br>" +
-        "• <b>Modo foco</b>: visão compacta somente com ícones.",
-      fm_sec_wm_send: "✉️ Buraco de minhoca — Enviar mensagem",
-      fm_sec_wm_send_content:
-        "• <b>Botão direito</b> → <b>Enviar mensagem aqui</b> para abrir o painel.<br>" +
-        "• <b>Modo A (Navegar)</b>: muda para o canal destino, injeta texto e retorna.<br>" +
-        "• <b>Shift+Clique</b> → abre o painel no canal atual.<br>" +
-        "• Suporta <b>colar imagens com Ctrl+V</b>.<br>" +
-        "• Opções inferiores: <b>Fechar automaticamente</b> / <b>Ir ao canal</b> / <b>Mostrar notificação</b>.",
-      fm_sec_wm_api: "⚡ Buraco de minhoca — Modo API",
-      fm_sec_wm_api_content:
-        "• <b>Clique no botão ＋</b> e escolha <b>Modo de envio e Modo API</b> no menu de configurações para abrir o painel do Modo API.<br>" +
-        "• <b>Modo B (API direta)</b>: envia mensagens via Discord REST API sem trocar de página.<br>" +
-        "• O token é interceptado silenciosamente na memória — <b>nunca armazenado ou transmitido</b>.<br>" +
-        "• Apagado ao fechar a página.",
       welcome_title: "Bem-vindo ao {script}",
       select_lang_subtitle: "Por favor, selecione o idioma da interface",
       help_btn: "📖 Manual",
-      cancel_btn: "✕ Fechar",
       security_notice_title: "⚠️ Aviso de segurança",
       security_notice_content:
         "Os recursos de conversão de URL (como vxtwitter, kkinstagram) dependem de serviços de terceiros.\nNão os use se não confiar nesses serviços.\nOs usuários devem ser capazes de identificar a segurança das URL.",
@@ -5735,8 +5546,6 @@
       fi_close_all_tip: "Fechar todas as janelas de imagens flutuantes",
       fi_close_all_label: "🗑️ Fechar tudo",
       fi_close_all_toast: "🗑️ Todas as janelas flutuantes fechadas",
-      fi_new_badge_tip: "Novidade: as imagens flutuantes agora se empilham automaticamente",
-      fi_new_badge_label: "Novo",
       fi_stack_handle_tip: "Arraste para mover toda a pilha",
       fi_lightbox_btn_tip: "Ver todas as imagens flutuantes em um visualizador",
       fi_downloadall_btn_tip: "Baixar todas as imagens desta pilha",
@@ -5759,6 +5568,30 @@
       fi_eye_hide: "Ocultar mídia fixada",
       fi_eye_show: "Mostrar mídia fixada",
       fi_eye_empty: "Ainda não há mídia fixada",
+      fi_eye_clear_hint: "Clique direito: limpar toda a mídia fixada",
+      fi_eye_clear_confirm: "Limpar toda a mídia fixada ({n})? Isso não pode ser desfeito.",
+      fi_eye_tip_title: "O que este olho faz?",
+      fi_eye_left_hint: "Clique esquerdo: ocultar / mostrar a mídia fixada",
+      tip_ok: "Entendi!",
+      fi_eye_menu_hint: "Clique do meio: menu (baixar / limpar tudo)",
+      fi_eye_clear_noask: "Não mostrar novamente (limpar direto)",
+      fi_eye_menu_download: "Baixar toda a mídia",
+      fi_eye_menu_clear: "Limpar toda a mídia fixada",
+      fi_eye_download_toast: "⬇️ Baixando {n} arquivos",
+      fi_eye_download_failed: "{n} downloads falharam",
+      tip_select_title: "Selecionar mídia",
+      tip_select_click: "Ative ☑ e clique nos itens",
+      tip_select_shift: "Shift+clique seleciona um intervalo",
+      tip_select_ctrl: "Ctrl / ⌘+clique seleciona direto",
+      tip_stack_title: "Pilhas de imagens",
+      tip_stack_make: "Solte uma imagem fixada sobre outra para empilhar",
+      tip_stack_hover: "Na alça: visualizador, baixar tudo e fechar",
+      tip_bulk_split: "Muitos itens são divididos em vários ZIPs",
+      tip_drag_title: "Arraste para fixar",
+      tip_drag_pin: "Ative e arraste uma imagem ou vídeo para fora da mensagem",
+      tip_drag_native: "Segure Ctrl / ⌘ / Shift / Alt para arrastar normalmente",
+      tip_drag_youtube: "Prévias do YouTube também podem ser arrastadas",
+      fi_yt_resize_hint: "Use a roda do mouse nesta barra para redimensionar",
       fi_floated_stack_toast: "🪟 Adicionada à pilha ({n} imagens)",
       fi_style_anim_label: "Reproduzir imagens animadas",
       fi_menu_info_tip: "Arraste a janela para movê-la, ou leve-a perto de outra para empilhá-las. Com 2 ou mais imagens empilhadas, arraste a pequena alça no canto para mover a pilha inteira. Role para dar zoom e clique duas vezes para fechar.",
@@ -5770,9 +5603,7 @@
       copy_hidden_format: "🙈 Texto oculto (|| ... ||)",
       download_images: "⬇️ Baixar imagens/mídias",
       tip_download_media: "Clique com o botão direito para copiar as URLs das mídias. Shift+clique direito para copiar no formato [prefixo](url).",
-      download_zip: "📦 Baixar como ZIP",
       download_start: "🚀 Baixando...",
-      download_zip_start: "📦 Compactando {n} arquivos...",
       download_fail: "❌ Falha no download",
       download_cors_fail:
         "⚠️ CORS impede o download direto. Copie a URL e abra no navegador.",
@@ -5796,7 +5627,6 @@
       to_ddinstagram: "🔁 ddinstagram",
       to_uuinstagram: "🔁 uuinstagram",
       to_oginstagram: "🔁 oginstagram",
-      to_twitterwebviewer: "🔍 twitterwebviewer",
       to_facebook: "📘 facebook.com",
       to_facebed: "🔁 facebed.com",
       to_tiktok: "🎵 tiktok.com",
@@ -5824,20 +5654,13 @@
       remove_symbol: "➖ Remover",
       remove_symbol_prompt: "Digite o texto a remover:",
       remove_empty: "A lista está vazia",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Clique",
-      mode_desc: "Modo: {mode} (clique para alternar)",
       mode_changed: "Modo alterado: {mode}",
-      export_success:
-        "✅ Configurações exportadas!\n\nCopiadas para a área de transferência.",
-      import_prompt: "⬇️ Cole o código de backup (JSON):",
       import_success: "✅ Importação bem-sucedida!\nRecarregando página.",
       import_fail: "❌ Falha na importação: JSON inválido.",
       insert_success: "Inserido",
       copy_success: "Copiado",
       copy_fail: "Falha ao copiar",
       input_not_found: "Caixa de texto não encontrada",
-      edit_link_text: "Editar prefixo do link",
       enter_link_text: "Digite o prefixo do link (vazio para remover):",
       tip_style: "Estilo do menu: Plano / Grupo",
       tip_trigger: "Ativação: Hover / Clique",
@@ -5865,14 +5688,9 @@
       view_main: "Menu principal",
       view_symbols: "Strings personalizadas",
 
-      em_title: "😊 Gerenciamento integrado de expressões/GIF",
-      em_content:
-        "• <b>Barra</b>: [📁] Coleção | [🎯] Modo mira | [★] Palavras-chave.<br>• <b>Modo mira</b>: selecione GIFs ou emojis diretamente da tela.<br>• <b>Shift+Clique</b>: enviar consecutivamente sem fechar o painel.",
-      em_picker_tip: "🔍 Clique no GIF/emoji (clique no fundo para cancelar)",
       em_err_no_list:
         "Contêiner de lista não encontrado. Abra primeiro a janela de emoji ou GIF!",
       em_btn_add_title: "Salvar palavra-chave de pesquisa",
-      em_btn_active_title: "Clique: preencher palavra-chave (alternar)",
       em_btn_target_title: "Modo mira: clique no GIF/emoji para salvar",
       em_btn_save_this: "Adicionar este item à coleção",
       em_no_favs: "Sem favoritos ainda",
@@ -5880,7 +5698,6 @@
       em_note_prompt: "Nota:",
       em_set_cover_success: "Imagem de capa definida!",
 
-      wm_nav_fail: "Falha na navegação. Verifique a URL.",
       wm_alert_invalid_url:
         "URL inválida! Por favor cole uma URL de canal do Discord (contendo /channels/).",
       wm_default_channel_name: "Canal",
@@ -5910,7 +5727,6 @@
       wm_settings_menu_title: "🌀 Configurações do buraco de minhoca",
       wm_settings_create: "Criar novo buraco de minhoca",
       wm_settings_send_mode: "Método de envio e Modo API",
-      wm_settings_more: "Mais configurações (em breve)",
       wm_settings_position: "Alterar posição",
       wm_settings_position_navbar: "Barra de navegação",
       wm_settings_position_titlebar: "Barra de título do canal",
@@ -5929,14 +5745,12 @@
       wm_send_cancel: "Cancelar",
       wm_send_waiting: "Aguardando editor...",
       wm_send_injecting: "Enviando...",
-      wm_send_success: "✅ Enviado para #{name}!",
       wm_send_toast_title: "✅ Enviado para #{name}",
       wm_send_toast_hint: "Clique para ir ao canal",
       wm_send_waiting_token: "⏳ Aguardando Token…",
       wm_send_fail: "❌ Falha — editor não pronto.",
       wm_send_empty: "A mensagem não pode estar vazia.",
       wm_send_returning: "Voltando...",
-      wm_send_hint: "Shift+Clique para enviar sem trocar de canal",
       wm_send_mode_api: "⚡ Modo API",
       wm_send_mode_nav: "🔀 Modo navegação",
       wm_send_mode_desc_api: "Envio direto, sem troca de canal",
@@ -5987,9 +5801,6 @@
       em_col_rename_prompt: "Renomear aba",
       em_modal_choose_tab: "Salvar em qual coleção?",
       em_modal_create_new: "+ Criar nova...",
-      em_tip_pick: "Definir imagem de capa",
-      em_tip_edit: "Editar nota",
-      em_tip_delete: "Excluir",
       em_menu_emoji: "Emojis",
       em_menu_sticker: "Stickers",
       em_menu_gif: "GIFs",
@@ -6012,9 +5823,7 @@
       copy_media_prefixed: "✅ {n} link(s) de mídia com prefixo copiado(s)",
       copy_media_urls: "✅ {n} link(s) de mídia copiado(s)",
       wormhole_reset_success: "✅ Dados apagados, recarregando…",
-
       wh_panel_title: "🔗 Gerenciar Webhook",
-      wh_enable: "Ativar Webhook",
       wh_tip: "Gerenciar Webhook",
       wh_add_name_ph: "Rótulo (ex: Animais)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -6051,18 +5860,13 @@
       uc_duplicate_found: "⚠️ Esta URL já foi publicada — apareceu {count}× nas últimas {limit} mensagens",
       uc_duplicate_found_plural: "⚠️ {n} URLs duplicadas — até {count}× nas últimas {limit} mensagens",
       uc_dom_found: "⚠️ Esta URL apareceu {count}× em {limit} mensagens visíveis (modo DOM · sem API)",
-      uc_no_token: "🔍 A verificação de URL duplicada requer o modo API do Wormhole — clique em ＋ e abra nas configurações",
-      uc_token_waiting: "⏳ Aguardando API Token… mude para qualquer canal uma vez para capturá-lo",
       uc_fetching: "🔄 Verificando URLs duplicadas…",
       uc_dismiss: "✕",
-      uc_limit_label: "Intervalo de varredura:",
-      uc_limit_suffix: "mensagens",
 
       wm_url_prompt: "Insira a URL completa do canal do Discord:",
       wm_name_prompt: "Insira o nome do Wormhole (ex. Geral):",
       wm_edit_title: "Editar Wormhole: {n}",
       wm_created: "Wormhole criado!",
-      wm_deleted: "Wormhole fechado.",
 
       cs_panel_title:   "⌨ Pesquisa de canal",
       cs_placeholder:   "Digite uma palavra-chave para pesquisar mensagens…",
@@ -6086,14 +5890,12 @@
       mu_ctx_unmute:    "✅ Reativar: {name}",
       mu_footer_left:   "Botão direito em mensagem para silenciar · hover para pré-visualizar",
       mu_footer_right:  "Salvo no GMStore",
-      mu_shortcut:      "Alt+B para gerenciar usuários silenciados",
       mu_temp_card_name: "Temporário",
       mu_temp_card_desc: "Desmuta ao terminar o timer",
       mu_temp_quick:    "Seleção rápida",
       mu_temp_placeholder: "ex: 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Silenciar temporariamente",
       mu_temp_expired_toast: "⏰ Silêncio temporário expirado: {name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "Lista de silenciados",
       mu_settings_tab_style:   "Configurações de estilo",
       mu_settings_clear_all:   "Limpar tudo",
@@ -6145,7 +5947,6 @@
       mp_load_complete:         "Todas as {n} mensagens carregadas",
       mp_no_results:            "Nenhuma mensagem encontrada.",
       search_scope_hint:     "A pesquisa é limitada às {n} mensagens atualmente carregadas.",
-      fav_tab_empty_hint:       "Nenhuma mensagem carregada ainda. Vá primeiro para a aba Explorar.",
       mp_empty_cta_title:       "Nenhuma mensagem carregada",
       mp_empty_cta_sub:         "Clique no botão ↻ acima para recarregar",
       mp_media_cta_title:       "Nenhuma mídia carregada",
@@ -6178,7 +5979,6 @@
       mp_select_all_loaded:      "Selecionar tudo carregado",
       mp_token_warn:            "⚠️ Este módulo obtém seu token de API. Use apenas em dispositivos confiáveis.",
       mp_token_fail:            "Não foi possível obter o token de API. Troque de canal e tente novamente.",
-      mp_token_fetching:        "Obtendo token…",
       mp_userid_fail:           "Não foi possível obter o ID do usuário.",
       mp_confirm_delete_single: "Excluir esta mensagem? Esta ação não pode ser desfeita.",
       mp_undo_deleted:          "Mensagem excluída.",
@@ -6216,7 +6016,6 @@
       mp_page_size_n:           "{n} mensagens",
       mp_tasks_empty_hint:      "Selecione mensagens em «Explorar» e clique em «Criar tarefa de exclusão».",
       mp_view_list:             "Alternar para vista de lista",
-      mp_view_grid:             "Alternar para grade de mídia",
       mp_no_media:              "Nenhuma mensagem de mídia neste escopo.",
       mp_no_content:            "(sem conteúdo)",
       mp_sys_pin:               "Mensagem fixada",
@@ -6243,7 +6042,6 @@
       mp_create_task_count:     "Selecionados: {n}",
       mp_create_task_quota:     "Limite: herda configuração global ({limit}/dia)",
       mp_create_task_warn:      "⚠️ Esta ação não pode ser desfeita. A tarefa será adicionada à fila.",
-      mp_create_task_confirm:   "Criar tarefa",
       mp_create_task_schedule:  "Agendar para depois",
       mp_create_task_now:       "Executar agora",
       mp_img_expired:           "A URL da imagem pode ter expirado.",
@@ -6260,7 +6058,6 @@
       mod_tip_floatimage: "Exibe qualquer imagem de uma mensagem em uma janela flutuante arrastável. Clique duas vezes em uma janela para fechá-la.",
       ms_token_warn:            "⚠️ O Mosaic usa seu token de API para escanear mídia. Use apenas em ambientes confiáveis.",
       ms_scope_server:          "Servidor",
-      ms_scope_channel:         "Canal",
       ms_filter_all:            "Todos",
       ms_chan_filter_all:       "Todos os canais",
       ms_chan_filter_label:     "Filtrar por canal (somente dados em cache):",
@@ -6361,13 +6158,10 @@
 
     fr: {
       name: "Français",
-
       __lang__: "fr-FR",
       later: "Plus tard",
-      reload_now: "Recharger maintenant",
       ms_external_cant_embed: "Intégration impossible — le fichier existe peut-être encore sur le site d'origine",
       ms_open_original: "Ouvrir le lien original ↗",
-
       fm_pinned_channels: "★ Salons épinglés",
       fm_toggle_flat: "Passer à : Vue plate",
       fm_toggle_drop: "Passer à : Menu déroulant",
@@ -6399,31 +6193,9 @@
       fm_sec_misc:
         "• Le bouton en haut à gauche bascule entre le mode <b>Plat</b> et <b>Déroulant</b>.<br>• L'<b>Historique</b> (badges violets) sauvegarde automatiquement les salons récemment visités.",
 
-      fm_sec_wormhole: "🌀 Trou de ver — Bases",
-      fm_sec_wormhole_content:
-        "• Cliquez sur <span class='help-key'>＋</span> et collez une URL de salon Discord pour créer un raccourci.<br>" +
-        "• <b>Clic</b> sur un trou de ver → saut instantané vers ce salon.<br>" +
-        "• <b>Clic droit</b> → menu : renommer, supprimer, icône, déplacer vers un groupe ou basculer VIP.<br>" +
-        "• <b>VIP (★)</b> : les trous épinglés remontent automatiquement.<br>" +
-        "• <b>Groupes</b> : organisez les trous en dossiers.<br>" +
-        "• <b>Mode focus</b> : vue compacte icônes uniquement.",
-      fm_sec_wm_send: "✉️ Trou de ver — Envoyer un message",
-      fm_sec_wm_send_content:
-        "• <b>Clic droit</b> → <b>Envoyer un message ici</b> pour ouvrir le panneau.<br>" +
-        "• <b>Mode A (Navigation)</b> : change de salon, injecte le texte et revient.<br>" +
-        "• <b>Shift+Clic</b> → ouvre le panneau dans le salon actuel.<br>" +
-        "• Prend en charge le <b>collage d'images avec Ctrl+V</b>.<br>" +
-        "• Options du bas : <b>Fermeture auto</b> / <b>Aller au salon</b> / <b>Afficher la notification</b>.",
-      fm_sec_wm_api: "⚡ Trou de ver — Mode API",
-      fm_sec_wm_api_content:
-        "• <b>Cliquez sur le bouton ＋</b>, puis choisissez <b>Mode d'envoi et Mode API</b> dans le menu des paramètres pour ouvrir le panneau du Mode API.<br>" +
-        "• <b>Mode B (API directe)</b> : envoie des messages via l'API REST Discord sans changer de page.<br>" +
-        "• Le token est intercepté silencieusement en mémoire — <b>jamais stocké ni transmis</b>.<br>" +
-        "• Effacé à la fermeture de la page.",
       welcome_title: "Bienvenue sur {script}",
       select_lang_subtitle: "Veuillez sélectionner la langue de l'interface",
       help_btn: "📖 Manuel",
-      cancel_btn: "✕ Fermer",
       security_notice_title: "⚠️ Avertissement de sécurité",
       security_notice_content:
         "Les fonctions de conversion d'URL (vxtwitter, kkinstagram, etc.) dépendent de services tiers.\nNe les utilisez pas si vous ne faites pas confiance à ces services.\nLes utilisateurs doivent être capables d'identifier la sécurité des URL.",
@@ -6449,8 +6221,6 @@
       fi_close_all_tip: "Fermer toutes les fenêtres d'images flottantes",
       fi_close_all_label: "🗑️ Tout fermer",
       fi_close_all_toast: "🗑️ Toutes les fenêtres flottantes fermées",
-      fi_new_badge_tip: "Nouveau : les images flottantes s'empilent désormais automatiquement",
-      fi_new_badge_label: "Nouveau",
       fi_stack_handle_tip: "Faites glisser pour déplacer toute la pile",
       fi_lightbox_btn_tip: "Parcourir toutes les images flottantes dans une visionneuse",
       fi_downloadall_btn_tip: "Télécharger toutes les images de cette pile",
@@ -6473,6 +6243,30 @@
       fi_eye_hide: "Masquer les médias épinglés",
       fi_eye_show: "Afficher les médias épinglés",
       fi_eye_empty: "Aucun média épinglé pour l’instant",
+      fi_eye_clear_hint: "Clic droit : effacer tous les médias épinglés",
+      fi_eye_clear_confirm: "Effacer tous les médias épinglés ({n}) ? Action irréversible.",
+      fi_eye_tip_title: "À quoi sert cet œil ?",
+      fi_eye_left_hint: "Clic gauche : masquer / afficher les médias épinglés",
+      tip_ok: "Compris !",
+      fi_eye_menu_hint: "Clic central : menu (télécharger / tout effacer)",
+      fi_eye_clear_noask: "Ne plus afficher (effacer directement)",
+      fi_eye_menu_download: "Télécharger tous les médias",
+      fi_eye_menu_clear: "Effacer tous les médias épinglés",
+      fi_eye_download_toast: "⬇️ Téléchargement de {n} fichiers",
+      fi_eye_download_failed: "Échec de {n} téléchargements",
+      tip_select_title: "Sélectionner des médias",
+      tip_select_click: "Activez ☑ puis cliquez sur les vignettes",
+      tip_select_shift: "Maj+clic sélectionne une plage",
+      tip_select_ctrl: "Ctrl / ⌘+clic sélectionne directement",
+      tip_stack_title: "Piles d’images",
+      tip_stack_make: "Déposez une image épinglée sur une autre pour les empiler",
+      tip_stack_hover: "Sur la poignée : visionneuse, tout télécharger, fermer",
+      tip_bulk_split: "Les gros lots sont répartis en plusieurs ZIP",
+      tip_drag_title: "Glisser pour épingler",
+      tip_drag_pin: "Activez, puis faites glisser une image ou vidéo hors du message",
+      tip_drag_native: "Maintenez Ctrl / ⌘ / Maj / Alt pour un glisser normal",
+      tip_drag_youtube: "Les aperçus YouTube peuvent aussi être glissés",
+      fi_yt_resize_hint: "Molette sur cette barre pour redimensionner",
       fi_floated_stack_toast: "🪟 Ajoutée à la pile ({n} images)",
       fi_style_anim_label: "Lire les images animées",
       fi_menu_info_tip: "Faites glisser la fenêtre pour la déplacer, ou approchez-la d'une autre pour les empiler. Quand 2 images ou plus sont empilées, faites glisser la petite poignée du coin pour déplacer toute la pile. Molette pour zoomer, double-clic pour fermer.",
@@ -6484,9 +6278,7 @@
       copy_hidden_format: "🙈 Texte masqué (|| ... ||)",
       download_images: "⬇️ Télécharger images/médias",
       tip_download_media: "Clic droit pour copier les URL des médias. Maj+clic droit pour copier au format [préfixe](url).",
-      download_zip: "📦 Télécharger en ZIP",
       download_start: "🚀 Téléchargement...",
-      download_zip_start: "📦 Compression de {n} fichier(s)...",
       download_fail: "❌ Échec du téléchargement",
       download_cors_fail:
         "⚠️ CORS empêche le téléchargement direct. Copiez l'URL et ouvrez-la dans le navigateur.",
@@ -6510,7 +6302,6 @@
       to_ddinstagram: "🔁 ddinstagram",
       to_uuinstagram: "🔁 uuinstagram",
       to_oginstagram: "🔁 oginstagram",
-      to_twitterwebviewer: "🔍 twitterwebviewer",
       to_facebook: "📘 facebook.com",
       to_facebed: "🔁 facebed.com",
       to_tiktok: "🎵 tiktok.com",
@@ -6538,20 +6329,13 @@
       remove_symbol: "➖ Supprimer",
       remove_symbol_prompt: "Entrez le texte à supprimer :",
       remove_empty: "La liste est vide",
-      mode_hover: "🔄 Survol",
-      mode_click: "🖱️ Clic",
-      mode_desc: "Mode : {mode} (clic pour changer)",
       mode_changed: "Mode changé : {mode}",
-      export_success:
-        "✅ Paramètres exportés !\n\nCopiés dans le presse-papiers.",
-      import_prompt: "⬇️ Collez le code de sauvegarde (JSON) :",
       import_success: "✅ Importation réussie !\nRechargement de la page.",
       import_fail: "❌ Échec de l'importation : JSON invalide.",
       insert_success: "Inséré",
       copy_success: "Copié",
       copy_fail: "Échec de la copie",
       input_not_found: "Zone de texte introuvable",
-      edit_link_text: "Modifier le préfixe du lien",
       enter_link_text: "Entrez le préfixe du lien (vide pour supprimer) :",
       tip_style: "Style de menu : Plat / Groupe",
       tip_trigger: "Activation : Survol / Clic",
@@ -6579,15 +6363,9 @@
       view_main: "Menu principal",
       view_symbols: "Chaînes personnalisées",
 
-      em_title: "😊 Gestion intégrée des expressions/GIF",
-      em_content:
-        "• <b>Barre</b> : [📁] Collection | [🎯] Mode viseur | [★] Mots-clés.<br>• <b>Mode viseur</b> : sélectionnez directement des GIFs ou emojis à l'écran.<br>• <b>Shift+Clic</b> : envoyer consécutivement sans fermer le panneau.",
-      em_picker_tip:
-        "🔍 Cliquez sur le GIF/emoji (clic sur le fond pour annuler)",
       em_err_no_list:
         "Conteneur de liste introuvable. Ouvrez d'abord la fenêtre emoji ou GIF !",
       em_btn_add_title: "Sauvegarder le mot-clé de recherche",
-      em_btn_active_title: "Clic : remplir le mot-clé (basculer)",
       em_btn_target_title:
         "Mode viseur : cliquez sur GIF/emoji pour sauvegarder",
       em_btn_save_this: "Ajouter cet élément à la collection",
@@ -6596,7 +6374,6 @@
       em_note_prompt: "Note :",
       em_set_cover_success: "Image de couverture définie !",
 
-      wm_nav_fail: "Échec de la navigation. Vérifiez l'URL.",
       wm_alert_invalid_url:
         "URL invalide ! Veuillez coller une URL de salon Discord (contenant /channels/).",
       wm_default_channel_name: "Salon",
@@ -6627,7 +6404,6 @@
       wm_settings_menu_title: "🌀 Paramètres du trou de ver",
       wm_settings_create: "Créer un nouveau trou de ver",
       wm_settings_send_mode: "Méthode d'envoi et Mode API",
-      wm_settings_more: "Plus de paramètres (à venir)",
       wm_settings_position: "Changer la position",
       wm_settings_position_navbar: "Barre de navigation",
       wm_settings_position_titlebar: "Barre de titre du salon",
@@ -6646,14 +6422,12 @@
       wm_send_cancel: "Annuler",
       wm_send_waiting: "En attente de l'éditeur...",
       wm_send_injecting: "Envoi en cours...",
-      wm_send_success: "✅ Envoyé à #{name} !",
       wm_send_toast_title: "✅ Envoyé à #{name}",
       wm_send_toast_hint: "Cliquez pour aller au salon",
       wm_send_waiting_token: "⏳ En attente du Token…",
       wm_send_fail: "❌ Échec — éditeur non prêt.",
       wm_send_empty: "Le message ne peut pas être vide.",
       wm_send_returning: "Retour en cours...",
-      wm_send_hint: "Shift+Clic pour envoyer sans changer de salon",
       wm_send_mode_api: "⚡ Mode API",
       wm_send_mode_nav: "🔀 Mode navigation",
       wm_send_mode_desc_api: "Envoi direct, sans changement de salon",
@@ -6714,9 +6488,6 @@
       em_col_rename_prompt: "Renommer l'onglet",
       em_modal_choose_tab: "Enregistrer dans quelle collection ?",
       em_modal_create_new: "+ Créer une nouvelle...",
-      em_tip_pick: "Définir l'image de couverture",
-      em_tip_edit: "Modifier la note",
-      em_tip_delete: "Supprimer",
       em_menu_emoji: "Emojis",
       em_menu_sticker: "Autocollants",
       em_menu_gif: "GIFs",
@@ -6739,9 +6510,7 @@
       copy_media_prefixed: "✅ {n} lien(s) média avec préfixe copié(s)",
       copy_media_urls: "✅ {n} lien(s) média copié(s)",
       wormhole_reset_success: "✅ Données supprimées, rechargement…",
-
       wh_panel_title: "🔗 Gestion des Webhooks",
-      wh_enable: "Activer le Webhook",
       wh_tip: "Gestion des Webhooks",
       wh_add_name_ph: "Étiquette (ex : Animaux)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -6778,25 +6547,19 @@
       uc_duplicate_found: "⚠️ Cette URL a déjà été publiée — apparue {count}× dans les {limit} derniers messages",
       uc_duplicate_found_plural: "⚠️ {n} URLs dupliquées — jusqu'à {count}× dans les {limit} derniers messages",
       uc_dom_found: "⚠️ Cette URL est apparue {count}× dans {limit} messages visibles (mode DOM · sans API)",
-      uc_no_token: "🔍 La vérification d'URL dupliquée nécessite le mode API Wormhole — cliquez sur ＋ puis ouvrez les paramètres",
-      uc_token_waiting: "⏳ En attente du Token API… changez de salon une fois pour le capturer",
       uc_fetching: "🔄 Recherche d'URLs dupliquées…",
       uc_dismiss: "✕",
-      uc_limit_label: "Portée du scan :",
-      uc_limit_suffix: "messages",
 
       wm_url_prompt: "Entrez l'URL complète du salon Discord :",
       wm_name_prompt: "Entrez le nom du Wormhole (ex. Général) :",
       wm_edit_title: "Modifier le Wormhole : {n}",
       wm_created: "Wormhole créé !",
-      wm_deleted: "Wormhole fermé.",
       mu_temp_card_name: "Temporaire",
       mu_temp_card_desc: "Démute après le minuteur",
       mu_temp_quick:    "Sélection rapide",
       mu_temp_placeholder: "ex : 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Muet temporaire",
       mu_temp_expired_toast: "⏰ Muet temporaire expiré : {name}",
-      mu_temp_badge_label: "⏳",
       mu_panel_title:   "🌫️ Atténuer les messages utilisateur",
       mu_empty:         "Aucun utilisateur atténué\nFaites un clic droit sur un message pour en ajouter",
       mu_remove_btn:    "Réactiver",
@@ -6806,7 +6569,6 @@
       mu_ctx_unmute:    "✅ Réactiver : {name}",
       mu_footer_left:   "Clic droit sur message pour atténuer · survoler pour aperçu",
       mu_footer_right:  "Sauvegardé dans GMStore",
-      mu_shortcut:      "Alt+B pour gérer les utilisateurs atténués",
       mu_settings_tab_list:    "Liste des atténués",
       mu_settings_tab_style:   "Paramètres de style",
       mu_settings_clear_all:   "Tout effacer",
@@ -6862,7 +6624,6 @@
       mp_load_complete:         "Les {n} messages sont chargés",
       mp_no_results:            "Aucun message trouvé.",
       search_scope_hint:     "La recherche est limitée aux {n} messages chargés.",
-      fav_tab_empty_hint:       "Aucun message chargé pour l'instant. Allez d'abord dans l'onglet Parcourir.",
       mp_empty_cta_title:       "Aucun message chargé",
       mp_empty_cta_sub:         "Cliquez sur le bouton ↻ ci-dessus pour recharger",
       mp_media_cta_title:       "Aucun média chargé",
@@ -6895,7 +6656,6 @@
       mp_select_all_loaded:      "Tout sélectionner (chargé)",
       mp_token_warn:            "⚠️ Ce module récupère votre token API. Utilisez-le uniquement sur des appareils de confiance.",
       mp_token_fail:            "Impossible d'obtenir le token API. Changez de salon et réessayez.",
-      mp_token_fetching:        "Récupération du token…",
       mp_userid_fail:           "Impossible d'obtenir l'ID utilisateur.",
       mp_confirm_delete_single: "Supprimer ce message ? Cette action est irréversible.",
       mp_undo_deleted:          "Message supprimé.",
@@ -6933,7 +6693,6 @@
       mp_page_size_n:           "{n} messages",
       mp_tasks_empty_hint:      "Sélectionnez des messages dans «Parcourir» puis cliquez sur «Créer une tâche de suppression».",
       mp_view_list:             "Passer en vue liste",
-      mp_view_grid:             "Passer en vue grille",
       mp_no_media:              "Aucun message multimédia dans cette portée.",
       mp_no_content:            "(sans contenu)",
       mp_sys_pin:               "Message épinglé",
@@ -6960,7 +6719,6 @@
       mp_create_task_count:     "Sélectionnés : {n}",
       mp_create_task_quota:     "Limite : hérite de la configuration globale ({limit}/jour)",
       mp_create_task_warn:      "⚠️ Cette action est irréversible. La tâche sera ajoutée à la file.",
-      mp_create_task_confirm:   "Créer la tâche",
       mp_create_task_schedule:  "Planifier plus tard",
       mp_create_task_now:       "Exécuter maintenant",
       mp_img_expired:           "L'URL de l'image a peut-être expiré.",
@@ -6977,7 +6735,6 @@
       mod_tip_floatimage: "Affiche n'importe quelle image d'un message dans une fenêtre flottante déplaçable. Double-cliquez sur une fenêtre pour la fermer.",
       ms_token_warn:            "⚠️ Mosaic utilise votre jeton API pour scanner les médias. À utiliser uniquement dans un environnement de confiance.",
       ms_scope_server:          "Serveur",
-      ms_scope_channel:         "Canal",
       ms_filter_all:            "Tous",
       ms_chan_filter_all:       "Tous les canaux",
       ms_chan_filter_label:     "Filtrer par canal (données en cache uniquement) :",
@@ -7078,13 +6835,10 @@
 
     ru: {
       name: "Русский",
-
       __lang__: "ru-RU",
       later: "Позже",
-      reload_now: "Перезагрузить сейчас",
       ms_external_cant_embed: "Невозможно встроить — файл может всё ещё существовать на исходном сайте",
       ms_open_original: "Открыть исходную ссылку ↗",
-
       fm_pinned_channels: "★ Закреплённые каналы",
       fm_toggle_flat: "Переключить на: Плоский вид",
       fm_toggle_drop: "Переключить на: Выпадающий список",
@@ -7116,31 +6870,9 @@
       fm_sec_misc:
         "• Кнопка в верхнем левом углу переключает режим <b>Плоский</b> или <b>Выпадающий</b>.<br>• <b>История</b> (фиолетовые метки) автоматически сохраняет недавно посещённые каналы.",
 
-      fm_sec_wormhole: "🌀 Червоточина — Основы",
-      fm_sec_wormhole_content:
-        "• Нажмите <span class='help-key'>＋</span> и вставьте URL канала Discord для создания ярлыка.<br>" +
-        "• <b>Клик</b> на червоточину → мгновенный переход к этому каналу.<br>" +
-        "• <b>Правый клик</b> → меню: переименовать, удалить, значок, перенести в группу или переключить VIP.<br>" +
-        "• <b>VIP (★)</b>: закреплённые червоточины автоматически всплывают наверх.<br>" +
-        "• <b>Группы</b>: организуйте червоточины в именованные папки.<br>" +
-        "• <b>Режим фокуса</b>: компактный вид только со значками.",
-      fm_sec_wm_send: "✉️ Червоточина — Отправка сообщений",
-      fm_sec_wm_send_content:
-        "• <b>Правый клик</b> → <b>Отправить сообщение здесь</b> для открытия панели.<br>" +
-        "• <b>Режим A (Навигация)</b>: переходит на целевой канал, вставляет текст и возвращается.<br>" +
-        "• <b>Shift+Клик</b> → открывает панель в текущем канале.<br>" +
-        "• Поддерживает <b>вставку изображений через Ctrl+V</b>.<br>" +
-        "• Нижние опции: <b>Автозакрытие</b> / <b>Перейти на канал</b> / <b>Показать уведомление</b>.",
-      fm_sec_wm_api: "⚡ Червоточина — Режим API",
-      fm_sec_wm_api_content:
-        "• <b>Нажмите кнопку ＋</b>, затем выберите <b>Режим отправки и режим API</b> в меню настроек, чтобы открыть панель режима API.<br>" +
-        "• <b>Режим B (Прямой API)</b>: отправляет сообщения через Discord REST API без смены страницы.<br>" +
-        "• Токен перехватывается тихо в памяти — <b>никогда не сохраняется и не передаётся</b>.<br>" +
-        "• Очищается при закрытии страницы.",
       welcome_title: "Добро пожаловать в {script}",
       select_lang_subtitle: "Пожалуйста, выберите язык интерфейса",
       help_btn: "📖 Руководство",
-      cancel_btn: "✕ Закрыть",
       security_notice_title: "⚠️ Уведомление безопасности",
       security_notice_content:
         "Функции конвертации URL (например, vxtwitter, kkinstagram) зависят от сторонних сервисов.\nНе используйте их, если не доверяете этим сервисам.\nПользователи должны уметь определять безопасность URL.",
@@ -7165,8 +6897,6 @@
       fi_close_all_tip: "Закрыть все плавающие окна изображений",
       fi_close_all_label: "🗑️ Закрыть все",
       fi_close_all_toast: "🗑️ Все плавающие окна закрыты",
-      fi_new_badge_tip: "Новинка: вынесенные изображения теперь автоматически складываются в стопку",
-      fi_new_badge_label: "Новое",
       fi_stack_handle_tip: "Перетащите, чтобы переместить всю стопку",
       fi_lightbox_btn_tip: "Просмотреть все плавающие изображения в лайтбоксе",
       fi_downloadall_btn_tip: "Скачать все изображения из этой стопки",
@@ -7189,6 +6919,30 @@
       fi_eye_hide: "Скрыть закреплённые медиа",
       fi_eye_show: "Показать закреплённые медиа",
       fi_eye_empty: "Закреплённых медиа пока нет",
+      fi_eye_clear_hint: "Правый клик: убрать все закреплённые медиа",
+      fi_eye_clear_confirm: "Убрать все закреплённые медиа ({n})? Это действие нельзя отменить.",
+      fi_eye_tip_title: "Что делает этот глаз?",
+      fi_eye_left_hint: "Левый клик: скрыть / показать закреплённые медиа",
+      tip_ok: "Понятно!",
+      fi_eye_menu_hint: "Средняя кнопка: меню (скачать / убрать всё)",
+      fi_eye_clear_noask: "Больше не показывать (убирать сразу)",
+      fi_eye_menu_download: "Скачать все медиа",
+      fi_eye_menu_clear: "Убрать все закреплённые медиа",
+      fi_eye_download_toast: "⬇️ Скачивание файлов: {n}",
+      fi_eye_download_failed: "Не удалось скачать файлов: {n}",
+      tip_select_title: "Выбор медиа",
+      tip_select_click: "Включите ☑ и щёлкайте по плиткам",
+      tip_select_shift: "Shift+щелчок выбирает диапазон",
+      tip_select_ctrl: "Ctrl / ⌘+щелчок сразу начинает выбор",
+      tip_stack_title: "Стопки изображений",
+      tip_stack_make: "Перетащите закреплённое изображение на другое, чтобы сложить их",
+      tip_stack_hover: "На ручке: просмотр, скачать всё, закрыть",
+      tip_bulk_split: "Большие наборы делятся на несколько ZIP",
+      tip_drag_title: "Перетащите, чтобы закрепить",
+      tip_drag_pin: "Включите и вытащите изображение или видео из сообщения",
+      tip_drag_native: "Удерживайте Ctrl / ⌘ / Shift / Alt для обычного перетаскивания",
+      tip_drag_youtube: "Превью YouTube тоже можно вытащить",
+      fi_yt_resize_hint: "Колесо мыши на этой панели меняет размер",
       fi_floated_stack_toast: "🪟 Добавлено в стопку (изображений: {n})",
       fi_style_anim_label: "Воспроизводить анимацию",
       fi_menu_info_tip: "Перетащите окно, чтобы переместить его, или поднесите к другому, чтобы сложить их в стопку. Когда сложено 2 и более изображений, потяните за маленькую ручку в углу, чтобы переместить всю стопку. Колесо мыши — масштаб, двойной щелчок — закрыть.",
@@ -7200,9 +6954,7 @@
       copy_hidden_format: "🙈 Скрытый текст (|| ... ||)",
       download_images: "⬇️ Скачать изображения/медиа",
       tip_download_media: "ПКМ — скопировать URL медиа. Shift+ПКМ — скопировать в формате [префикс](url).",
-      download_zip: "📦 Скачать как ZIP",
       download_start: "🚀 Загрузка...",
-      download_zip_start: "📦 Сжатие {n} файл(ов)...",
       download_fail: "❌ Ошибка загрузки",
       download_cors_fail:
         "⚠️ CORS не позволяет прямую загрузку. Скопируйте URL и откройте в браузере.",
@@ -7226,7 +6978,6 @@
       to_ddinstagram: "🔁 ddinstagram",
       to_uuinstagram: "🔁 uuinstagram",
       to_oginstagram: "🔁 oginstagram",
-      to_twitterwebviewer: "🔍 twitterwebviewer",
       to_facebook: "📘 facebook.com",
       to_facebed: "🔁 facebed.com",
       to_tiktok: "🎵 tiktok.com",
@@ -7254,20 +7005,13 @@
       remove_symbol: "➖ Удалить",
       remove_symbol_prompt: "Введите текст для удаления:",
       remove_empty: "Список пуст",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Клик",
-      mode_desc: "Режим: {mode} (клик для переключения)",
       mode_changed: "Режим изменён: {mode}",
-      export_success:
-        "✅ Настройки экспортированы!\n\nСкопированы в буфер обмена.",
-      import_prompt: "⬇️ Вставьте код резервной копии (JSON):",
       import_success: "✅ Импорт успешен!\nСтраница перезагружается.",
       import_fail: "❌ Ошибка импорта: неверный JSON.",
       insert_success: "Вставлено",
       copy_success: "Скопировано",
       copy_fail: "Ошибка копирования",
       input_not_found: "Поле ввода не найдено",
-      edit_link_text: "Изменить префикс ссылки",
       enter_link_text: "Введите префикс ссылки (пустое для удаления):",
       tip_style: "Стиль меню: Плоский / Группа",
       tip_trigger: "Активация: Hover / Клик",
@@ -7295,14 +7039,9 @@
       view_main: "Главное меню",
       view_symbols: "Пользовательские строки",
 
-      em_title: "😊 Интегрированное управление выражениями/GIF",
-      em_content:
-        "• <b>Панель</b>: [📁] Коллекция | [🎯] Режим прицела | [★] Ключевые слова.<br>• <b>Режим прицела</b>: выбирайте GIF или эмодзи прямо с экрана.<br>• <b>Shift+Клик</b>: отправлять последовательно без закрытия панели.",
-      em_picker_tip: "🔍 Нажмите на GIF/эмодзи (нажмите на фон для отмены)",
       em_err_no_list:
         "Контейнер списка не найден. Сначала откройте окно эмодзи или GIF!",
       em_btn_add_title: "Сохранить ключевое слово поиска",
-      em_btn_active_title: "Клик: заполнить ключевое слово (переключить)",
       em_btn_target_title: "Режим прицела: нажмите GIF/эмодзи для сохранения",
       em_btn_save_this: "Добавить этот элемент в коллекцию",
       em_no_favs: "Пока нет избранного",
@@ -7310,7 +7049,6 @@
       em_note_prompt: "Заметка:",
       em_set_cover_success: "Обложка установлена!",
 
-      wm_nav_fail: "Навигация не удалась. Проверьте URL.",
       wm_alert_invalid_url:
         "Недопустимый URL! Пожалуйста, вставьте URL канала Discord (содержащий /channels/).",
       wm_default_channel_name: "Канал",
@@ -7340,7 +7078,6 @@
       wm_settings_menu_title: "🌀 Настройки червоточины",
       wm_settings_create: "Создать новую червоточину",
       wm_settings_send_mode: "Метод отправки и режим API",
-      wm_settings_more: "Дополнительные настройки (скоро)",
       wm_settings_position: "Изменить позицию",
       wm_settings_position_navbar: "Панель навигации",
       wm_settings_position_titlebar: "Заголовок канала",
@@ -7359,14 +7096,12 @@
       wm_send_cancel: "Отмена",
       wm_send_waiting: "Ожидание редактора...",
       wm_send_injecting: "Отправка...",
-      wm_send_success: "✅ Отправлено в #{name}!",
       wm_send_toast_title: "✅ Отправлено в #{name}",
       wm_send_toast_hint: "Нажмите для перехода на канал",
       wm_send_waiting_token: "⏳ Ожидание токена…",
       wm_send_fail: "❌ Ошибка — редактор не готов.",
       wm_send_empty: "Сообщение не может быть пустым.",
       wm_send_returning: "Возвращаемся...",
-      wm_send_hint: "Shift+Клик для отправки без смены канала",
       wm_send_mode_api: "⚡ Режим API",
       wm_send_mode_nav: "🔀 Режим навигации",
       wm_send_mode_desc_api: "Прямая отправка, без смены канала",
@@ -7426,9 +7161,6 @@
       em_col_rename_prompt: "Переименовать вкладку",
       em_modal_choose_tab: "В какую коллекцию сохранить?",
       em_modal_create_new: "+ Создать новую...",
-      em_tip_pick: "Установить обложку",
-      em_tip_edit: "Редактировать заметку",
-      em_tip_delete: "Удалить",
       em_menu_emoji: "Эмодзи",
       em_menu_sticker: "Стикеры",
       em_menu_gif: "GIF",
@@ -7451,9 +7183,7 @@
       copy_media_prefixed: "✅ Скопировано {n} медиассылок с префиксом",
       copy_media_urls: "✅ Скопировано {n} медиассылок",
       wormhole_reset_success: "✅ Данные удалены, перезагрузка…",
-
       wh_panel_title: "🔗 Управление Webhook",
-      wh_enable: "Включить Webhook",
       wh_tip: "Управление Webhook",
       wh_add_name_ph: "Метка (например: Животные)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -7490,18 +7220,13 @@
       uc_duplicate_found: "⚠️ Этот URL уже публиковался — встретился {count}× за последние {limit} сообщений",
       uc_duplicate_found_plural: "⚠️ {n} дублирующихся URL — до {count}× за последние {limit} сообщений",
       uc_dom_found: "⚠️ Этот URL встречается {count}× в {limit} видимых сообщениях (режим DOM · без API)",
-      uc_no_token: "🔍 Проверка дублирующихся URL требует режима API Wormhole — нажмите ＋ и откройте в настройках",
-      uc_token_waiting: "⏳ Ожидание API Token… переключитесь на любой канал для его получения",
       uc_fetching: "🔄 Поиск дублирующихся URL…",
       uc_dismiss: "✕",
-      uc_limit_label: "Диапазон сканирования:",
-      uc_limit_suffix: "сообщений",
 
       wm_url_prompt: "Введите полный URL канала Discord:",
       wm_name_prompt: "Введите название Wormhole (например, Общий):",
       wm_edit_title: "Редактировать Wormhole: {n}",
       wm_created: "Wormhole создан!",
-      wm_deleted: "Wormhole закрыт.",
 
       cs_panel_title:   "⌨ Поиск по каналу",
       cs_placeholder:   "Введите ключевое слово для поиска…",
@@ -7525,14 +7250,12 @@
       mu_ctx_unmute:    "✅ Восстановить: {name}",
       mu_footer_left:   "Правый клик по сообщению для приглушения · наведите для предпросмотра",
       mu_footer_right:  "Сохранено в GMStore",
-      mu_shortcut:      "Alt+B для управления приглушёнными пользователями",
       mu_temp_card_name: "Временно",
       mu_temp_card_desc: "Авто-отключение по таймеру",
       mu_temp_quick:    "Быстрый выбор",
       mu_temp_placeholder: "напр.: 3H, 1D 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Временно заглушить",
       mu_temp_expired_toast: "⏰ Временное заглушение истекло: {name}",
-      mu_temp_badge_label: "⏳",
       mu_settings_tab_list:    "Список приглушённых",
       mu_settings_tab_style:   "Настройки стиля",
       mu_settings_clear_all:   "Очистить всё",
@@ -7574,7 +7297,6 @@
       mp_load_complete:         "Загружены все {n} сообщений",
       mp_no_results:            "Сообщения не найдены.",
       search_scope_hint:     "Поиск ограничен {n} загруженными сообщениями.",
-      fav_tab_empty_hint:       "Сообщения ещё не загружены. Сначала перейдите на вкладку «Обзор».",
       mp_empty_cta_title:       "Сообщения ещё не загружены",
       mp_empty_cta_sub:         "Нажмите кнопку ↻ выше, чтобы перезагрузить",
       mp_media_cta_title:       "Медиа ещё не загружено",
@@ -7607,7 +7329,6 @@
       mp_select_all_loaded:      "Выбрать все загруженные",
       mp_token_warn:            "⚠️ Этот модуль получает ваш API-токен. Используйте только на доверенных устройствах.",
       mp_token_fail:            "Не удалось получить API-токен. Переключите канал и попробуйте снова.",
-      mp_token_fetching:        "Получение токена…",
       mp_userid_fail:           "Не удалось получить ID пользователя.",
       mp_confirm_delete_single: "Удалить это сообщение? Действие необратимо.",
       mp_undo_deleted:          "Сообщение удалено.",
@@ -7645,7 +7366,6 @@
       mp_page_size_n:           "{n} сообщений",
       mp_tasks_empty_hint:      "Выберите сообщения во вкладке «Обзор» и нажмите «Создать задачу удаления».",
       mp_view_list:             "Переключить на список",
-      mp_view_grid:             "Переключить на медиа-сетку",
       mp_no_media:              "Медиа-сообщений в этой области нет.",
       mp_no_content:            "(нет содержимого)",
       mp_sys_pin:               "Сообщение закреплено",
@@ -7672,7 +7392,6 @@
       mp_create_task_count:     "Выбрано: {n}",
       mp_create_task_quota:     "Лимит: наследует глобальную настройку ({limit}/день)",
       mp_create_task_warn:      "⚠️ Действие необратимо. Задача будет добавлена в очередь.",
-      mp_create_task_confirm:   "Создать задачу",
       mp_create_task_schedule:  "Запланировать",
       mp_create_task_now:       "Выполнить сейчас",
       mp_img_expired:           "URL изображения мог устареть.",
@@ -7689,7 +7408,6 @@
       mod_tip_floatimage: "Выводит любое изображение из сообщения в перетаскиваемое плавающее окно. Дважды щёлкните окно, чтобы закрыть его.",
       ms_token_warn:            "⚠️ Mosaic использует ваш API-токен для сканирования медиафайлов. Используйте только в доверенной среде.",
       ms_scope_server:          "Сервер",
-      ms_scope_channel:         "Канал",
       ms_filter_all:            "Все",
       ms_chan_filter_all:       "Все каналы",
       ms_chan_filter_label:     "Фильтр по каналу (только кэшированные данные):",
@@ -7790,13 +7508,10 @@
 
     de: {
       name: "Deutsch",
-
       __lang__: "de-DE",
       later: "Später",
-      reload_now: "Jetzt neu laden",
       ms_external_cant_embed: "Kann nicht eingebettet werden — Datei existiert möglicherweise noch auf der Originalseite",
       ms_open_original: "Original-Link öffnen ↗",
-
       fm_pinned_channels: "★ Angeheftete Kanäle",
       fm_toggle_flat: "Wechseln zu: Flache Ansicht",
       fm_toggle_drop: "Wechseln zu: Dropdown",
@@ -7827,31 +7542,9 @@
       fm_sec_misc_title: "⚙️ Tipps & Anzeige",
       fm_sec_misc:
         "• Oben-links-Schaltfläche wechselt zwischen <b>Flach</b>- und <b>Dropdown</b>-Modus.<br>• <b>Verlauf</b> (lila Badges) speichert zuletzt besuchte Kanäle automatisch.",
-      fm_sec_wormhole: "🌀 Wurmloch — Grundlagen",
-      fm_sec_wormhole_content:
-        "• Klicke <span class='help-key'>＋</span> und füge eine Discord-Kanal-URL ein.<br>" +
-        "• <b>Klick</b> auf ein Wurmloch → sofort zu diesem Kanal springen.<br>" +
-        "• <b>Rechtsklick</b> → Kontextmenü: Umbenennen, Löschen, Symbol, Gruppe oder VIP.<br>" +
-        "• <b>VIP (★)</b>: angeheftete Wurmlöcher schweben automatisch nach oben.<br>" +
-        "• <b>Gruppen</b>: in benannte Ordner organisieren.<br>" +
-        "• <b>Fokusmodus</b>: Nur-Symbol-Kompaktansicht.",
-      fm_sec_wm_send: "✉️ Wurmloch — Nachricht senden",
-      fm_sec_wm_send_content:
-        "• <b>Rechtsklick</b> → <b>Nachricht hierhin senden</b>.<br>" +
-        "• <b>Modus A (Navigieren)</b>: wechselt zum Zielkanal, fügt Text ein und kehrt zurück.<br>" +
-        "• <b>Shift+Klick</b> → öffnet Overlay im aktuellen Kanal.<br>" +
-        "• Unterstützt <b>Strg+V Bild-Einfügen</b>.<br>" +
-        "• Optionen: <b>Automatisch schließen</b> / <b>Zum Kanal wechseln</b> / <b>Benachrichtigung</b>.",
-      fm_sec_wm_api: "⚡ Wurmloch — API-Modus",
-      fm_sec_wm_api_content:
-        "• <b>Klicke auf die ＋-Schaltfläche</b> und wähle im Einstellungsmenü <b>Sendemodus & API-Modus</b>, um das API-Modus-Panel zu öffnen.<br>" +
-        "• <b>Modus B (direkte API)</b>: sendet via Discord REST API ohne Seitenwechsel.<br>" +
-        "• Token wird nur im Speicher gehalten — <b>nie gespeichert oder übertragen</b>.<br>" +
-        "• Beim Schließen der Seite gelöscht.",
       welcome_title: "Willkommen bei {script}",
       select_lang_subtitle: "Bitte wähle die Sprache der Benutzeroberfläche",
       help_btn: "📖 Handbuch",
-      cancel_btn: "✕ Schließen",
       security_notice_title: "⚠️ Sicherheitshinweis",
       security_notice_content:
         "Die URL-Konvertierungsfunktionen (vxtwitter, kkinstagram usw.) hängen von Drittanbieterdiensten ab.\nNutze sie nur, wenn du diesen Diensten vertraust.\nNutzer müssen URL-Sicherheit selbst beurteilen können.",
@@ -7877,8 +7570,6 @@
       fi_close_all_tip: "Alle schwebenden Bildfenster schließen",
       fi_close_all_label: "🗑️ Alle schließen",
       fi_close_all_toast: "🗑️ Alle schwebenden Fenster geschlossen",
-      fi_new_badge_tip: "Neu: Schwebende Bilder werden jetzt automatisch gestapelt",
-      fi_new_badge_label: "Neu",
       fi_stack_handle_tip: "Ziehen, um den ganzen Stapel zu verschieben",
       fi_lightbox_btn_tip: "Alle schwebenden Bilder in einer Lightbox durchsuchen",
       fi_downloadall_btn_tip: "Alle Bilder dieses Stapels herunterladen",
@@ -7901,6 +7592,30 @@
       fi_eye_hide: "Angepinnte Medien ausblenden",
       fi_eye_show: "Angepinnte Medien einblenden",
       fi_eye_empty: "Noch keine angepinnten Medien",
+      fi_eye_clear_hint: "Rechtsklick: alle angepinnten Medien entfernen",
+      fi_eye_clear_confirm: "Alle angepinnten Medien entfernen ({n})? Das lässt sich nicht rückgängig machen.",
+      fi_eye_tip_title: "Was macht dieses Auge?",
+      fi_eye_left_hint: "Linksklick: angepinnte Medien aus-/einblenden",
+      tip_ok: "Alles klar!",
+      fi_eye_menu_hint: "Mittelklick: Menü (laden / alle entfernen)",
+      fi_eye_clear_noask: "Nicht mehr anzeigen (sofort entfernen)",
+      fi_eye_menu_download: "Alle Medien herunterladen",
+      fi_eye_menu_clear: "Alle angepinnten Medien entfernen",
+      fi_eye_download_toast: "⬇️ {n} Dateien werden geladen",
+      fi_eye_download_failed: "{n} Downloads fehlgeschlagen",
+      tip_select_title: "Medien auswählen",
+      tip_select_click: "☑ einschalten, dann Kacheln anklicken",
+      tip_select_shift: "Shift+Klick wählt einen Bereich",
+      tip_select_ctrl: "Strg / ⌘+Klick wählt direkt aus",
+      tip_stack_title: "Bildstapel",
+      tip_stack_make: "Ein angepinntes Bild auf ein anderes ziehen, um sie zu stapeln",
+      tip_stack_hover: "Am Griff: Betrachter, alle laden, schließen",
+      tip_bulk_split: "Große Mengen werden auf mehrere ZIPs verteilt",
+      tip_drag_title: "Zum Anpinnen ziehen",
+      tip_drag_pin: "Einschalten, dann Bild oder Video aus der Nachricht ziehen",
+      tip_drag_native: "Strg / ⌘ / Shift / Alt halten für normales Ziehen",
+      tip_drag_youtube: "Auch YouTube-Vorschauen lassen sich herausziehen",
+      fi_yt_resize_hint: "Mausrad auf dieser Leiste ändert die Größe",
       fi_floated_stack_toast: "🪟 Zum Stapel hinzugefügt ({n} Bilder)",
       fi_style_anim_label: "Animierte Bilder abspielen",
       fi_menu_info_tip: "Ziehe das Fenster, um es zu verschieben, oder in die Nähe eines anderen, um sie zu stapeln. Bei 2 oder mehr gestapelten Bildern verschiebt der kleine Griff an der Ecke den ganzen Stapel. Mausrad zum Zoomen, Doppelklick zum Schließen.",
@@ -7912,9 +7627,7 @@
       copy_hidden_format: "🙈 Versteckter Text (|| ... ||)",
       download_images: "⬇️ Bilder/Medien herunterladen",
       tip_download_media: "Rechtsklick kopiert Medien-URLs. Umschalt+Rechtsklick kopiert im Format [Präfix](URL).",
-      download_zip: "📦 Als ZIP herunterladen",
       download_start: "🚀 Download läuft...",
-      download_zip_start: "📦 {n} Datei(en) werden komprimiert...",
       download_fail: "❌ Download fehlgeschlagen",
       download_cors_fail:
         "⚠️ CORS verhindert direkten Download. URL kopieren und im Browser öffnen.",
@@ -7938,7 +7651,6 @@
       to_ddinstagram: "🔁 ddinstagram",
       to_uuinstagram: "🔁 uuinstagram",
       to_oginstagram: "🔁 oginstagram",
-      to_twitterwebviewer: "🔍 twitterwebviewer",
       to_facebook: "📘 facebook.com",
       to_facebed: "🔁 facebed.com",
       to_tiktok: "🎵 tiktok.com",
@@ -7966,20 +7678,13 @@
       remove_symbol: "➖ Entfernen",
       remove_symbol_prompt: "Zu entfernenden Text eingeben:",
       remove_empty: "Liste ist leer",
-      mode_hover: "🔄 Hover",
-      mode_click: "🖱️ Klick",
-      mode_desc: "Modus: {mode} (klicken zum Wechseln)",
       mode_changed: "Modus geändert: {mode}",
-      export_success:
-        "✅ Einstellungen exportiert!\n\nIn Zwischenablage kopiert.",
-      import_prompt: "⬇️ Sicherungscode (JSON) einfügen:",
       import_success: "✅ Import erfolgreich!\nSeite wird neu geladen.",
       import_fail: "❌ Import fehlgeschlagen: Ungültiges JSON.",
       insert_success: "Eingefügt",
       copy_success: "Kopiert",
       copy_fail: "Kopieren fehlgeschlagen",
       input_not_found: "Textfeld nicht gefunden",
-      edit_link_text: "Link-Präfix bearbeiten",
       enter_link_text: "Link-Präfix eingeben (leer zum Löschen):",
       tip_style: "Menüstil: Flach / Gruppe",
       tip_trigger: "Aktivierung: Hover / Klick",
@@ -8006,21 +7711,15 @@
       grp_webhook: "🔗 Webhook >",
       view_main: "Hauptmenü",
       view_symbols: "Benutzerdefinierte Zeichenketten",
-      em_title: "😊 Emoji/GIF-Sammlungsverwaltung",
-      em_content:
-        "• <b>Leiste</b>: [📁] Sammlung | [🎯] Zielfernrohrmodus | [★] Schlüsselwörter.<br>• <b>Zielfernrohrmodus</b>: GIFs oder Emojis direkt auf dem Bildschirm auswählen.<br>• <b>Shift+Klick</b>: nacheinander senden ohne Panel zu schließen.",
-      em_picker_tip: "🔍 Auf GIF/Emoji klicken (Hintergrundklick zum Abbrechen)",
       em_err_no_list:
         "Listencontainer nicht gefunden. Emoji- oder GIF-Fenster zuerst öffnen!",
       em_btn_add_title: "Suchschlüsselwort speichern",
-      em_btn_active_title: "Klick: Schlüsselwort eintragen (umschalten)",
       em_btn_target_title: "Zielfernrohrmodus: auf GIF/Emoji klicken zum Speichern",
       em_btn_save_this: "Dieses Element zur Sammlung hinzufügen",
       em_no_favs: "Noch keine Favoriten",
       em_del_confirm: "\"{k}\" löschen?",
       em_note_prompt: "Notiz:",
       em_set_cover_success: "Titelbild gesetzt!",
-      wm_nav_fail: "Navigation fehlgeschlagen. URL prüfen.",
       wm_alert_invalid_url:
         "Ungültige URL! Bitte eine Discord-Kanal-URL einfügen (mit /channels/).",
       wm_default_channel_name: "Kanal",
@@ -8050,7 +7749,6 @@
       wm_settings_menu_title: "🌀 Wurmloch-Einstellungen",
       wm_settings_create: "Neues Wurmloch erstellen",
       wm_settings_send_mode: "Sendemethode & API-Modus",
-      wm_settings_more: "Weitere Einstellungen (demnächst)",
       wm_settings_position: "Position wechseln",
       wm_settings_position_navbar: "Navigationsleiste",
       wm_settings_position_titlebar: "Kanal-Titelleiste",
@@ -8068,14 +7766,12 @@
       wm_send_cancel: "Abbrechen",
       wm_send_waiting: "Warte auf Editor...",
       wm_send_injecting: "Wird gesendet...",
-      wm_send_success: "✅ An #{name} gesendet!",
       wm_send_toast_title: "✅ An #{name} gesendet",
       wm_send_toast_hint: "Klicken um zum Kanal zu wechseln",
       wm_send_waiting_token: "⏳ Warte auf Token…",
       wm_send_fail: "❌ Fehlgeschlagen — Editor nicht bereit.",
       wm_send_empty: "Nachricht darf nicht leer sein.",
       wm_send_returning: "Kehre zurück...",
-      wm_send_hint: "Shift+Klick zum Senden ohne Kanalwechsel",
       wm_send_mode_api: "⚡ API-Modus",
       wm_send_mode_nav: "🔀 Navigationsmodus",
       wm_send_mode_desc_api: "Direktes Senden ohne Kanalwechsel",
@@ -8134,9 +7830,6 @@
       em_col_rename_prompt: "Tab umbenennen",
       em_modal_choose_tab: "In welche Sammlung speichern?",
       em_modal_create_new: "+ Neue erstellen...",
-      em_tip_pick: "Titelbild festlegen",
-      em_tip_edit: "Notiz bearbeiten",
-      em_tip_delete: "Löschen",
       em_menu_emoji: "Emojis",
       em_menu_sticker: "Sticker",
       em_menu_gif: "GIFs",
@@ -8158,9 +7851,7 @@
       copy_media_prefixed: "✅ {n} Medienlink(s) mit Präfix kopiert",
       copy_media_urls: "✅ {n} Medienlink(s) kopiert",
       wormhole_reset_success: "✅ Daten gelöscht, lade neu…",
-
       wh_panel_title: "🔗 Webhook-Verwaltung",
-      wh_enable: "Webhook aktivieren",
       wh_tip: "Webhook-Verwaltung",
       wh_add_name_ph: "Label (z. B. Tiere)",
       wh_add_url_ph: "https://discord.com/api/webhooks/…",
@@ -8181,7 +7872,6 @@
       wh_btn_cancel: "Abbrechen",
       wh_keep_source: "📎 Quelllink einbeziehen",
       wh_keep_source_tip: "Falls aktiviert, wird der Original-Nachrichtenlink am Ende des gesendeten Inhalts hinzugefügt.",
-
       em_col_refresh_tooltip: "GIF-Vorschauen in allen Tabs aktualisieren (abgelaufenen CDN-Cache erneuern)",
       em_refresh_no_expired:   "ℹ️ Keine abgelaufenen GIFs in diesem Tab",
       em_refresh_consent:      "⚠️ Über GIF-Aktualisierung\n\nDiese Funktion verwendet einen Drittanbieter-Proxy (fixcdn.hyonsu.com)\num neue Discord-Anmeldeinformationen zu erhalten.\n\nHinweise:\n• Deine Bild-URLs werden an fixcdn.hyonsu.com gesendet\n• Dies ist ein Drittanbieterdienst, nicht mit Discord oder diesem Skript verbunden\n• Suche 'fixcdn hyonsu' für mehr Informationen\n\nFortfahren?",
@@ -8193,28 +7883,21 @@
       em_refresh_track_api:    "(Discord API)",
       em_refresh_track_cdn:    "(fixcdn)",
       em_save_success: "Gespeichert: {k}",
-
       uc_duplicate_found: "⚠️ Diese URL wurde bereits gepostet — {count}× in den letzten {limit} Nachrichten",
       uc_duplicate_found_plural: "⚠️ {n} doppelte URLs — bis zu {count}× in den letzten {limit} Nachrichten",
       uc_dom_found: "⚠️ Diese URL erschien {count}× in {limit} sichtbaren Nachrichten (DOM-Modus · ohne API)",
-      uc_no_token: "🔍 Doppelte URL-Prüfung benötigt Wurmloch-API-Modus — auf ＋ klicken und in den Einstellungen aktivieren",
-      uc_token_waiting: "⏳ Warte auf API-Token… einmal den Kanal wechseln",
       uc_fetching: "🔄 Suche nach doppelten URLs…",
       uc_dismiss: "✕",
-      uc_limit_label: "Scan-Umfang:",
-      uc_limit_suffix: "Nachrichten",
       wm_url_prompt: "Vollständige Discord-Kanal-URL eingeben:",
       wm_name_prompt: "Wurmloch-Namen eingeben (z. B. Allgemein):",
       wm_edit_title: "Wurmloch bearbeiten: {n}",
       wm_created: "Wurmloch erstellt!",
-      wm_deleted: "Wurmloch geschlossen.",
       mu_temp_card_name: "Temporär",
       mu_temp_card_desc: "Hebt Stummschaltung nach Timer auf",
       mu_temp_quick:    "Schnellauswahl",
       mu_temp_placeholder: "z. B. 3H, 1T 6H, 27H 20M",
       mu_temp_confirm:  "⏳ Temporär stummschalten",
       mu_temp_expired_toast: "⏰ Temporäre Stummschaltung abgelaufen: {name}",
-      mu_temp_badge_label: "⏳",
       mu_panel_title:   "🌫️ Benutzernachrichten abdimmen",
       mu_empty:         "Keine abgedimmten Benutzer\nRechtsklick auf Nachricht zum Hinzufügen",
       mu_remove_btn:    "Reaktivieren",
@@ -8224,7 +7907,6 @@
       mu_ctx_unmute:    "✅ Reaktivieren: {name}",
       mu_footer_left:   "Rechtsklick auf Nachricht zum Abdimmen · Hover für Vorschau",
       mu_footer_right:  "In GMStore gespeichert",
-      mu_shortcut:      "Alt+B zum Verwalten abgedimmter Benutzer",
       mu_settings_tab_list:    "Abdimmliste",
       mu_settings_tab_style:   "Stileinstellungen",
       mu_settings_clear_all:   "Alle löschen",
@@ -8237,7 +7919,6 @@
       mu_settings_bot_relay: "BOT-Weiterleitung automatisch stummschalten",
       mu_settings_bot_relay_desc: "BOT-Nachrichten als Antwort auf stumm geschaltete Nutzer abdunkeln",
       mu_settings_title:       "Einstellungen",
-
       cs_panel_title:   "⌨ Kanalsuche",
       cs_placeholder:   "Stichwort eingeben...",
       cs_paste_tip:     "Aus Zwischenablage einfügen",
@@ -8251,7 +7932,6 @@
       cs_add_tag_prompt: "Neues Label eingeben (Rechtsklick zum Löschen):",
       cs_float_title:   "Kanalsuche (F2)",
       cs_float_label:   "Kanalsuche",
-
       mod_tip_message:    "Nachricht mit der Maus überfahren, um die ⠿-Schaltfläche anzuzeigen — Klick, langes Drücken oder Umschalt+Klick zum Kopieren, Einfügen oder für Schnellaktionen.",
       mod_tip_forwarding: "Markiere Kanäle oder Benutzer als Favorit, um sie zu einer Schnellzugriffsleiste oben in der Kanal-Seitenleiste hinzuzufügen.",
       mod_tip_emoji:      "Server-Emojis in einem Popup mit Live-Suche durchsuchen und einfügen.",
@@ -8262,7 +7942,6 @@
       mod_tip_scout:      "Such-Schaltfläche über Textfeld oder Tastenkürzel für Stichwortsuche.",
       mod_tip_blacklist:  "Nachrichten bestimmter Benutzer abdimmen. Rechtsklick zum Hinzufügen des Autors.",
       mod_tip_myposts:    "Eigene Nachrichten durchsuchen, filtern und planmäßig löschen. Benötigt API-Token (automatisch abgerufen).",
-
       mp_panel_title:           "Meine Nachrichten",
       mp_tab_browse:            "Durchsuchen",
       mp_tab_tasks:             "Aufgaben",
@@ -8280,7 +7959,6 @@
       mp_load_complete:         "Alle {n} Nachrichten geladen",
       mp_no_results:            "Keine Nachrichten gefunden.",
       search_scope_hint:        "Suche beschränkt auf {n} geladene Nachrichten.",
-      fav_tab_empty_hint:       "Noch keine Nachrichten geladen. Zuerst zum Durchsuchen-Tab wechseln.",
       mp_empty_cta_title:       "Keine Nachrichten geladen",
       mp_empty_cta_sub:         "Klicke oben auf ↻ zum Neu laden",
       mp_media_cta_title:       "Keine Medien geladen",
@@ -8313,7 +7991,6 @@
       mp_select_all_loaded:      "Alle geladenen auswählen",
       mp_token_warn:            "⚠️ Dieses Modul ruft deinen API-Token ab. Nur auf vertrauenswürdigen Geräten verwenden.",
       mp_token_fail:            "API-Token konnte nicht abgerufen werden. Kanal wechseln und erneut versuchen.",
-      mp_token_fetching:        "Token wird abgerufen…",
       mp_userid_fail:           "Benutzer-ID konnte nicht abgerufen werden.",
       mp_confirm_delete_single: "Diese Nachricht löschen? Nicht rückgängig zu machen.",
       mp_undo_deleted:          "Nachricht gelöscht.",
@@ -8351,7 +8028,6 @@
       mp_page_size_n:           "{n} Nachrichten",
       mp_tasks_empty_hint:      "Nachrichten unter 'Durchsuchen' auswählen, dann 'Löschaufgabe erstellen'.",
       mp_view_list:             "Zur Listenansicht wechseln",
-      mp_view_grid:             "Zur Rasteransicht wechseln",
       mp_no_media:              "Keine Mediannachrichten in diesem Bereich.",
       mp_no_content:            "(kein Inhalt)",
       mp_sys_pin:               "Nachricht angeheftet",
@@ -8378,7 +8054,6 @@
       mp_create_task_count:     "Ausgewählt: {n}",
       mp_create_task_quota:     "Limit: übernimmt globale Konfiguration ({limit}/Tag)",
       mp_create_task_warn:      "⚠️ Diese Aktion ist nicht rückgängig zu machen. Aufgabe wird in die Warteschlange gestellt.",
-      mp_create_task_confirm:   "Aufgabe erstellen",
       mp_create_task_schedule:  "Für später einplanen",
       mp_create_task_now:       "Jetzt ausführen",
       mp_img_expired:           "Bild-URL ist möglicherweise abgelaufen.",
@@ -8395,7 +8070,6 @@
       mod_tip_floatimage: "Zeigt ein beliebiges Bild aus einer Nachricht in einem verschiebbaren, schwebenden Fenster an. Doppelklicke ein Fenster, um es zu schließen.",
       ms_token_warn:            "⚠️ Mosaic verwendet dein API-Token, um Medien zu scannen. Nur in vertrauenswürdiger Umgebung verwenden.",
       ms_scope_server:          "Server",
-      ms_scope_channel:         "Kanal",
       ms_filter_all:            "Alle",
       ms_chan_filter_all:       "Alle Kanäle",
       ms_chan_filter_label:     "Nach Kanal filtern (nur zwischengespeicherte Daten):",
@@ -8498,7 +8172,6 @@
   TRANSLATIONS["custom"] = { name: "Custom" };
 
   function showModuleSettingsPanel(anchorEl) {
-
     const gearWrap = anchorEl?.closest(".dmt-gear-wrap") || anchorEl?.parentElement;
     const dot = gearWrap?.querySelector(".dmt-gear-dot");
     if (dot) dot.remove();
@@ -8506,6 +8179,7 @@
     const existing = document.getElementById("mod-settings-panel");
     if (existing) {
       existing.remove();
+      existing._detachOutside?.();
       if (existing._pendingReload) {
         dmtConfirm(t("rescue_reload_msg")).then((ok) => { if (ok) location.reload(); });
       }
@@ -8515,7 +8189,6 @@
     const lang = getConfig().lang || navigator.language || "en-US";
     const getLang = (labels) => {
       if (labels[lang]) return labels[lang];
-
       const prefix = lang.split("-")[0];
       const prefixKey = Object.keys(labels).find(k => k.split("-")[0] === prefix);
       if (prefixKey) return labels[prefixKey];
@@ -8524,7 +8197,6 @@
 
     const panel = document.createElement("div");
     panel.id = "mod-settings-panel";
-
     panel.style.cssText = `
       position: fixed;
       background: #2b2d31;
@@ -8587,7 +8259,6 @@
         tipBtn.title = t(mod.tip);
         tipBtn.onmouseenter = () => tipBtn.style.color = "rgba(185,187,190,0.9)";
         tipBtn.onmouseleave = () => tipBtn.style.color = "rgba(185,187,190,0.45)";
-
         tipBtn.addEventListener("click", (e) => e.stopPropagation());
         label.appendChild(tipBtn);
       }
@@ -8655,9 +8326,7 @@
             dlg.remove();
             setModEnabled(mod.storageKey, false);
             updateToggle(false);
-
             panel._pendingReload = true;
-
             const hint = document.createElement("div");
             hint.style.cssText =
               "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#23272a;color:#dcddde;padding:8px 16px;border-radius:6px;font-size:12px;z-index:999999;box-shadow:0 4px 12px rgba(0,0,0,0.4);pointer-events:none;";
@@ -8710,7 +8379,6 @@
             "border:none;cursor:pointer;font-size:13px;";
           warnCancel.onclick = () => {
             warnDlg.remove();
-
           };
           const warnConfirm = document.createElement("button");
           warnConfirm.textContent = t("mod_enable_confirm");
@@ -8719,13 +8387,11 @@
             "border:none;cursor:pointer;font-size:13px;";
           warnConfirm.onclick = () => {
             warnDlg.remove();
-
             setModEnabled(mod.storageKey, true);
             updateToggle(true);
             markFeatureSeen(mod.storageKey);
             const existingBadge = label.querySelector(".dmt-new-badge");
             if (existingBadge) existingBadge.remove();
-
             if (mod.enableWarn) {
               panel._pendingReload = true;
             }
@@ -8795,10 +8461,11 @@
     manualBtn.onmouseleave = () => (manualBtn.style.background = "");
     manualBtn.onclick = () => {
       panel.remove();
+      panel._detachOutside?.();
+      showManualModal();
       if (panel._pendingReload) {
         dmtConfirm(t("rescue_reload_msg")).then((ok) => { if (ok) location.reload(); });
       }
-      showManualModal();
     };
     panel.appendChild(manualBtn);
 
@@ -8829,10 +8496,115 @@
         }
       }
     };
+    panel._detachOutside = () => document.removeEventListener("mousedown", closeHandler, true);
     setTimeout(
       () => document.addEventListener("mousedown", closeHandler, true),
       50,
     );
+  }
+
+  function showManualModal({ debugToggle = true } = {}) {
+    const existing = document.getElementById("mod-manual-modal");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+
+    const overlay = document.createElement("div");
+    overlay.id = "mod-manual-modal";
+    overlay.style.cssText = `
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      z-index: 2147483647; display: flex; align-items: center; justify-content: center;
+    `;
+
+    const box = document.createElement("div");
+    box.style.cssText = `
+      background: #2b2d31; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
+      width: min(680px, 92vw); max-height: 80vh; overflow: hidden;
+      display: flex; flex-direction: column;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+      color: #dcddde;
+      animation: mmIn .18s cubic-bezier(.19,1,.22,1);
+    `;
+
+    const head = document.createElement("div");
+    head.style.cssText =
+      "padding: 14px 18px 10px; font-size: 15px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center;";
+    head.innerHTML = `<span>📖 ${t("tip_manual")}</span><button type="button" class="mm-close" id="mod-manual-close">✕</button>`;
+
+    const body = document.createElement("div");
+    body.className = "mm-body-scroll";
+    body.style.cssText = "overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px; flex: 1; display:flex; flex-direction:column; gap:14px;";
+    body.innerHTML = t("manual_content_sections");
+
+    const mmStyle = document.createElement("style");
+    mmStyle.textContent = `
+      @keyframes mmIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+      #mod-manual-modal .mm-close{background:transparent;border:none;color:#72767d;font-size:18px;cursor:pointer;padding:2px 7px;border-radius:4px;line-height:1}
+      #mod-manual-modal .mm-close:hover{color:#fff;background:rgba(255,255,255,.08)}
+      #mod-manual-modal .mm-section{border-radius:7px;padding:11px 14px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
+      #mod-manual-modal .mm-section.accent-blue{background:rgba(88,101,242,.07);border-color:rgba(88,101,242,.22)}
+      #mod-manual-modal .mm-section.accent-green{background:rgba(35,165,90,.06);border-color:rgba(35,165,90,.22)}
+      #mod-manual-modal .mm-section.accent-yellow{background:rgba(240,178,50,.06);border-color:rgba(240,178,50,.22)}
+      #mod-manual-modal .mm-section.accent-wormhole{background:rgba(88,101,242,.06);border-color:rgba(88,101,242,.2)}
+      #mod-manual-modal .mm-sec-title{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+      #mod-manual-modal .mm-sec-title.c-blue{color:#8891f7}
+      #mod-manual-modal .mm-sec-title.c-green{color:#2dc770}
+      #mod-manual-modal .mm-sec-title.c-yellow{color:#f0b232}
+      #mod-manual-modal .mm-sec-title.c-worm{color:#a5b4fc}
+      #mod-manual-modal .mm-sec-title.c-default{color:#b5bac1}
+      #mod-manual-modal .mm-content{font-size:13px;color:#dbdee1;line-height:1.75}
+      #mod-manual-modal .mm-content b{color:#fff}
+      #mod-manual-modal .mm-key{background:#1e1f22;padding:1px 6px;border-radius:4px;font-family:monospace;color:#eee;font-size:11px;border:1px solid #3f4147}
+      #mod-manual-modal .mm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+      #mod-manual-modal .mm-row{display:flex;gap:6px;align-items:baseline}
+      #mod-manual-modal .mm-tag{background:rgba(88,101,242,.25);color:#a5b4fc;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;flex-shrink:0}
+      #mod-manual-modal .mm-tag.g{background:rgba(35,165,90,.25);color:#57f287}
+      #mod-manual-modal .mm-tag.y{background:rgba(240,178,50,.25);color:#f0b232}
+      #mod-manual-modal .mm-body-scroll{scrollbar-width:thin;scrollbar-color:rgba(88,101,242,.45) transparent}
+      #mod-manual-modal .mm-body-scroll::-webkit-scrollbar{width:8px}
+      #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-track{background:transparent}
+      #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-thumb{background:rgba(88,101,242,.35);border-radius:4px;border:2px solid transparent;background-clip:padding-box}
+      #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-thumb:hover{background:rgba(88,101,242,.6);border:2px solid transparent;background-clip:padding-box}
+      #mod-manual-modal .mm-footer{flex-shrink:0;padding:10px 18px;border-top:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.12);display:flex;align-items:center}
+      #mod-manual-modal .mm-debug-label{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-size:12px;color:#80848e;transition:color .15s}
+      #mod-manual-modal .mm-debug-label:hover{color:#b5bac1}
+      #mod-manual-modal .mm-debug-label input[type=checkbox]{accent-color:#5865f2;cursor:pointer;width:13px;height:13px}
+    `;
+
+    overlay.appendChild(mmStyle);
+    box.appendChild(head);
+    box.appendChild(body);
+
+    if (debugToggle) {
+      const footer = document.createElement("div");
+      footer.className = "mm-footer";
+      const debugChecked = GMStore.get("debugModeEnabled", false) === true;
+      footer.innerHTML = `
+        <label class="mm-debug-label" id="mod-manual-debug-label">
+          <input type="checkbox" id="mod-manual-debug-cb" ${debugChecked ? "checked" : ""}>
+          <span>🐛 ${t("mod_manual_debug_toggle")}</span>
+        </label>
+      `;
+      const debugCb = footer.querySelector("#mod-manual-debug-cb");
+      debugCb.onchange = () => {
+        GMStore.set("debugModeEnabled", debugCb.checked);
+        dmtConfirm(t("rescue_reload_msg")).then((ok) => {
+          if (ok) setTimeout(() => location.reload(), 300);
+        });
+      };
+      box.appendChild(footer);
+    }
+
+    overlay.appendChild(box);
+    dmtGetPortal().appendChild(overlay);
+    overlay.style.pointerEvents = "auto";
+
+    const close = () => overlay.remove();
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+    box.querySelector("#mod-manual-close").onclick = close;
   }
 
   function initForwardingManager() {
@@ -9002,10 +8774,8 @@
 
     function getRowType(row) {
       if (!row) return "channel";
-
       const hasAvatar = row.querySelector('img[class*="avatar"]');
       const isFriend = row.className && row.className.includes("friend");
-
       return hasAvatar || isFriend ? "user" : "channel";
     }
 
@@ -9090,7 +8860,6 @@
     }
 
     const activeObservers = new Map();
-
     const _injectTimers = new WeakMap();
 
     async function handleForwardOpen() {
@@ -9160,7 +8929,6 @@
     }
 
     const _fmGlobalClickHandler = (e) => {
-
       if (!e.target.closest(".dropdown-container-wrapper")) {
         document
           .querySelectorAll(".my-dropdown-menu")
@@ -9185,7 +8953,6 @@
 
       DEBUG && console.log("[ForwardingManager] Cleanup complete");
     }
-
     CleanupRegistry.add(cleanup);
     ModuleCleanupRegistry.add("mod_forwarding", cleanup);
 
@@ -9225,7 +8992,6 @@
     }
 
     function injectBarUI(searchInput, modal) {
-
       if (document.getElementById("my-pinned-bar")) return;
 
       const bar = document.createElement("div");
@@ -9235,7 +9001,6 @@
       if (inputContainer) {
         inputContainer.before(bar);
         renderBarButtons(bar, modal);
-
       }
     }
 
@@ -9781,7 +9546,6 @@
       const isAdded = lookup
         ? (lookup.get(channel)?.get(server) ?? false)
         : isStarred(channel, server);
-
       const sig = (type === "user" ? "u" : "c") + (isAdded ? "1" : "0");
       if (_fmIconSig.get(btn) === sig && btn.firstElementChild) return;
       _fmIconSig.set(btn, sig);
@@ -9923,10 +9687,8 @@
     DEBUG && console.log("[Discord Utilities] Initializing Message Utility...");
     const BUTTON_TOP = -9;
     const BUTTON_RIGHT = 230;
-
     let globalCloseTimer = null;
     let globalActiveDropdown = null;
-
     let globalActiveBtn = null;
 
     let config = getConfig();
@@ -10113,7 +9875,6 @@
           name: _customLangData?.name || "My Custom Language",
         };
         const enTranslations = TRANSLATIONS["en"];
-
         for (const key of Object.keys(enTranslations)) {
           if (key === "name") continue;
           exportData[key] = _customLangData?.[key] ?? enTranslations[key];
@@ -10164,7 +9925,6 @@
         const parsed = JSON.parse(rawText.trim());
         if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null)
           throw new Error("must be a plain JSON object");
-
         const invalidKeys = Object.entries(parsed).filter(
           ([k, v]) => k !== "_note" && v !== null && typeof v !== "string"
         );
@@ -10197,7 +9957,6 @@
       importSaveBtn.onmouseleave = () => {
         importSaveBtn.style.background = "rgba(255,255,255,0.08)";
       };
-
       importSaveBtn.onclick = () => {
         try {
           const parsed = _validateCustomLangJson(importTextarea.value);
@@ -10231,7 +9990,6 @@
       importConfirmBtn.onmouseleave = () => {
         importConfirmBtn.style.background = "rgba(88,101,242,0.4)";
       };
-
       importConfirmBtn.onclick = () => {
         try {
           const parsed = _validateCustomLangJson(importTextarea.value);
@@ -10274,7 +10032,6 @@
         const statusRow = document.createElement("p");
         statusRow.style.cssText =
           "margin:10px 0 0; color:#3ba55c; font-size:12px;";
-
         const rawTemplate = t("custom_lang_loaded");
         statusRow.innerHTML = escHtml(rawTemplate).replace(
           "{name}",
@@ -10294,7 +10051,6 @@
         activateBtn.onmouseleave = () => {
           activateBtn.style.background = "rgba(88,101,242,0.35)";
         };
-
         activateBtn.onclick = () => {
           dmtConfirm(t("reload_confirm")).then((ok) => {
             if (!ok) return;
@@ -10327,84 +10083,7 @@
       helpBtn.onmouseleave = () => {
         helpBtn.style.color = "rgba(255,255,255,0.35)";
       };
-      helpBtn.onclick = () => {
-
-        const existingManual = document.getElementById("msg-manual-overlay");
-        if (existingManual) {
-          existingManual.remove();
-          return;
-        }
-
-        const manualOverlay = document.createElement("div");
-        manualOverlay.id = "msg-manual-overlay";
-        manualOverlay.style.cssText = `
-          position:fixed; inset:0; z-index:2147483647;
-          background:rgba(0,0,0,.82);
-          display:flex; align-items:center; justify-content:center;
-          pointer-events:auto;
-        `;
-
-        const modal = document.createElement("div");
-        modal.style.cssText = `
-          background:#2b2d31; border:1px solid rgba(255,255,255,.12); border-radius:12px;
-          box-shadow:0 20px 60px rgba(0,0,0,.8); width:min(640px,92vw);
-          max-height:85vh; display:flex; flex-direction:column; overflow:hidden;
-          animation:mmIn .18s cubic-bezier(.19,1,.22,1);
-        `;
-
-        const style = document.createElement("style");
-        style.textContent = `
-          @keyframes mmIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
-          #msg-manual-overlay .mm-header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.07);flex-shrink:0}
-          #msg-manual-overlay .mm-title{color:#e3e5e8;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
-          #msg-manual-overlay .mm-close{background:transparent;border:none;color:#72767d;font-size:20px;cursor:pointer;padding:2px 7px;border-radius:4px;line-height:1}
-          #msg-manual-overlay .mm-close:hover{color:#fff;background:rgba(255,255,255,.08)}
-          #msg-manual-overlay .mm-body{overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-          #msg-manual-overlay .mm-section{border-radius:7px;padding:11px 14px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
-          #msg-manual-overlay .mm-section.accent-blue{background:rgba(88,101,242,.07);border-color:rgba(88,101,242,.22)}
-          #msg-manual-overlay .mm-section.accent-green{background:rgba(35,165,90,.06);border-color:rgba(35,165,90,.22)}
-          #msg-manual-overlay .mm-section.accent-yellow{background:rgba(240,178,50,.06);border-color:rgba(240,178,50,.22)}
-          #msg-manual-overlay .mm-section.accent-wormhole{background:rgba(88,101,242,.06);border-color:rgba(88,101,242,.2)}
-          #msg-manual-overlay .mm-sec-title{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:6px}
-          #msg-manual-overlay .mm-sec-title.c-blue{color:#8891f7}
-          #msg-manual-overlay .mm-sec-title.c-green{color:#2dc770}
-          #msg-manual-overlay .mm-sec-title.c-yellow{color:#f0b232}
-          #msg-manual-overlay .mm-sec-title.c-worm{color:#a5b4fc}
-          #msg-manual-overlay .mm-sec-title.c-default{color:#b5bac1}
-          #msg-manual-overlay .mm-content{font-size:13px;color:#dbdee1;line-height:1.75}
-          #msg-manual-overlay .mm-content b{color:#fff}
-          #msg-manual-overlay .mm-key{background:#1e1f22;padding:1px 6px;border-radius:4px;font-family:monospace;color:#eee;font-size:11px;border:1px solid #3f4147}
-          #msg-manual-overlay .mm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
-          #msg-manual-overlay .mm-row{display:flex;gap:6px;align-items:baseline}
-          #msg-manual-overlay .mm-tag{background:rgba(88,101,242,.25);color:#a5b4fc;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;flex-shrink:0}
-          #msg-manual-overlay .mm-tag.g{background:rgba(35,165,90,.25);color:#57f287}
-          #msg-manual-overlay .mm-tag.y{background:rgba(240,178,50,.25);color:#f0b232}
-        `;
-
-        const sections = t("manual_content_sections");
-
-        modal.innerHTML = `
-          <div class="mm-header">
-            <div class="mm-title">📖 ${t("help_btn")}</div>
-            <button class="mm-close" id="mm-close-btn">✕</button>
-          </div>
-          <div class="mm-body">${sections}</div>
-        `;
-
-        manualOverlay.appendChild(modal);
-        document.head.appendChild(style);
-        dmtGetPortal().appendChild(manualOverlay);
-        manualOverlay.style.pointerEvents = "auto";
-
-        const close = () => {
-          manualOverlay.remove();
-          style.remove();
-        };
-        document.getElementById("mm-close-btn").onclick = close;
-        manualOverlay.addEventListener("click", (e) => {
-          if (e.target === manualOverlay) close();
-        });
-      };
+      helpBtn.onclick = () => showManualModal({ debugToggle: false });
       container.appendChild(helpBtn);
 
       overlay.appendChild(container);
@@ -10799,23 +10478,9 @@
         transition: color 0.15s, background 0.15s;
     }
     .dmt-conv-gear:hover { color: #fff; background: rgba(255,255,255,0.12); }
-    .dmt-conv-gear.unseen { color: var(--dmt-accent, #5865f2); }
-
-    .dmt-conv-gear-badge {
-        position: absolute; top: -3px; right: -3px;
-        width: 7px; height: 7px; border-radius: 50%;
-        background: #ed4245;
-        box-shadow: 0 0 0 1.5px var(--dmt-bg-primary, #2b2d31);
-        animation: dmt-badge-pulse 2s ease-in-out infinite;
-    }
     @keyframes dmt-badge-pulse {
         0%, 100% { transform: scale(1);   opacity: 1; }
         50%       { transform: scale(1.3); opacity: 0.7; }
-    }
-
-    @keyframes dmt-fi-new-pulse {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(88,101,242,0.5); }
-        50%       { box-shadow: 0 0 0 4px rgba(88,101,242,0); }
     }
 
     #dmt-conv-pref-panel {
@@ -10938,7 +10603,6 @@
             linkText:            localStorage.getItem("copyLinkText"),
             ioMargin:            localStorage.getItem("copyIOMargin"),
             transCacheSize:      localStorage.getItem("copyTransCacheSize"),
-
             symbols:             safeParseJSON(localStorage.getItem("copySymbols"), []),
           },
         }),
@@ -11218,7 +10882,6 @@
         box.appendChild(btns);
 
         overlay.appendChild(box);
-
         dmtGetPortal().appendChild(overlay);
 
         const onKey = (e) => { if (e.key === "Escape") { cleanup(); resolve(null); } };
@@ -11236,7 +10899,6 @@
             dmtShowToast(t("export_select_at_least_one"), { duration: 2000 });
             return;
           }
-
           GMStore.set(EXPORT_SELECTION_KEY, selectedIds);
           cleanup();
           resolve(selectedIds);
@@ -11264,7 +10926,6 @@
     }
 
     function importSettings() {
-
       const fileInput = document.createElement("input");
       fileInput.type = "file";
       fileInput.accept = ".json,application/json";
@@ -11316,7 +10977,6 @@
             localStorage.setItem("copySymbols", JSON.stringify(c.symbols));
             config.symbols = c.symbols;
           }
-
           if (c.lang_custom != null)
             localStorage.setItem("copyMenuLanguage_custom", c.lang_custom);
           if (c.ioMargin != null)
@@ -11484,7 +11144,6 @@
     GM_registerMenuCommand(t("menu_export"), exportSettings);
     GM_registerMenuCommand(t("menu_import"), importSettings);
     GM_registerMenuCommand(t("menu_change_lang"), showLanguageSelector);
-
     function showToast(message, duration = 2000) {
       dmtShowToast(message, { duration });
     }
@@ -11625,16 +11284,13 @@
           "openExternalBrowser",
         ];
         paramsToRemove.forEach((p) => url.searchParams.delete(p));
-
         const hostname = url.hostname.toLowerCase();
         const isXDomain = CLEAN_URL_X_DOMAINS.some(
           (d) => hostname === d || hostname.endsWith("." + d),
         );
-
         if (isXDomain) {
           CLEAN_URL_X_ONLY_PARAMS.forEach((p) => url.searchParams.delete(p));
         }
-
         if (/\/video-$/.test(url.pathname)) {
           url.pathname = url.pathname.replace(/\/video-$/, "");
         }
@@ -11672,7 +11328,6 @@
         }
 
         if (embedAuthor) {
-
           let username = "";
           const authorText = embedAuthor.textContent || "";
           DEBUG && console.log("[Filename] Author text:", authorText);
@@ -11681,7 +11336,6 @@
           if (usernameMatch) {
             username = usernameMatch[1];
           } else {
-
             const href =
               embedAuthor.href || embedAuthor.closest("a")?.href || "";
             const urlMatch = href.match(/(?:x\.com|twitter\.com)\/([^\/\?]+)/);
@@ -11697,7 +11351,6 @@
           if (tweetIdMatch) {
             tweetId = tweetIdMatch[1];
           } else {
-
             const statusLink = container.querySelector('a[href*="/status/"]');
             if (statusLink) {
               const statusHref = statusLink.href || "";
@@ -11770,7 +11423,6 @@
           let dateStr = "";
           if (tweetId) {
             try {
-
               const timestamp = (BigInt(tweetId) >> 22n) + 1288834974657n;
               const date = new Date(Number(timestamp));
 
@@ -11904,7 +11556,6 @@
           return safeSrc;
         }
       }
-
       const discordMediaImg = msg.querySelector('img[src*="media.discordapp.net/attachments/"]');
       if (discordMediaImg) return discordMediaImg.src;
 
@@ -11917,7 +11568,6 @@
 
       const proxyImg = msg.querySelector('img[src*="/external/"]');
       if (proxyImg) {
-
         if (proxyImg.dataset.safeSrc) {
           const match = proxyImg.dataset.safeSrc.match(/external\/([^?]+)/);
           if (match) {
@@ -12003,13 +11653,10 @@
 
     function isLikelyMediaFile(url) {
       if (!url) return false;
-
       if (/\.(mp4|webm|mov|mkv|jpg|jpeg|png|gif|webp)([?#].*)?$/i.test(url))
         return true;
-
       if (/[?&]format=(jpg|jpeg|png|gif|webp|mp4|webm)(&|$)/i.test(url))
         return true;
-
       if (
         url.includes("video.twimg.com") ||
         url.includes("pbs.twimg.com") ||
@@ -12027,18 +11674,15 @@
       let base = `${segs[protoIdx]}://${segs.slice(protoIdx + 1).join("/")}`;
       const qIdx = base.indexOf("?");
       const tailQuery = qIdx !== -1 ? base.slice(qIdx + 1) : null;
-
       const hintCandidate = protoIdx > 1 ? segs.slice(1, protoIdx).join("/") : null;
       const hint = (hintCandidate && hintCandidate.startsWith("?")) ? hintCandidate : null;
       if (tailQuery !== null && _dmtIsDiscordEmbedHintQuery(tailQuery)) {
         base = base.slice(0, qIdx);
         if (hint) base += hint;
       } else if (tailQuery === null && hint) {
-
         base += hint;
       }
       base = base.replace(/%3A/g, ":");
-
       const vxTvidMatch = base.match(
         /^https?:\/\/(?:www\.)?(?:vxtwitter|fixvx)\.com\/tvid\/(.+)$/i,
       );
@@ -12053,7 +11697,6 @@
       try {
         const decoded = decodeURIComponent(match[1]);
         const parts = decoded.split("/");
-
         const _dmtLastProtocolIdx = (segs) => {
           let idx = -1;
           for (let i = 0; i < segs.length; i++) {
@@ -12065,7 +11708,6 @@
         if (protocolIdx !== -1) {
           return _dmtBuildExternalUrl(protocolIdx, parts);
         }
-
         if (parts.length >= 3 && parts[0].length >= 40) {
           const rem = parts.slice(1);
           const pi2 = _dmtLastProtocolIdx(rem);
@@ -12114,7 +11756,6 @@
         this.maxConcurrent = 3;
         this.queue = [];
         this.stats = {
-
           success: 0,
           failed: 0,
           total: 0,
@@ -12122,7 +11763,6 @@
       }
 
       download(url, filename, fallbackUrl = null, retryCount = 0) {
-
         const downloadKey = `${url}_${filename}`;
         if (this.activeDownloads.has(downloadKey)) {
           console.warn(`[Download] ⚠ Already downloading: ${filename}`);
@@ -12288,7 +11928,6 @@
 
       _processQueue() {
         if (this.queue.length === 0) {
-
           if (this.stats.total > 0) {
             DEBUG && console.log(
               `[Download] 📊 Stats - Success: ${this.stats.success}, Failed: ${this.stats.failed}, Total: ${this.stats.total}`,
@@ -12348,7 +11987,6 @@
 
     function getMessageText(msg) {
       try {
-
         const replyBlock = msg.querySelector('[class*="repliedMessage"]');
 
         let textEl = null;
@@ -12359,7 +11997,6 @@
             break;
           }
         }
-
         if (!textEl) {
           textEl =
             msg.querySelector(
@@ -12392,7 +12029,6 @@
             const allContentEls2 = Array.from(
               msg.querySelectorAll('[id^="message-content-"]'),
             );
-
             const forwardedTexts = allContentEls2
               .slice(1)
               .map((el) => {
@@ -12402,7 +12038,6 @@
                     'span[class*="edited"], span[class*="timestamp"], time, [class*="spoilerWarning"], button',
                   )
                   .forEach((n) => n.remove());
-
                 clone.querySelectorAll("a[href]").forEach((a) => {
                   const href = a.getAttribute("href");
                   if (
@@ -12430,7 +12065,6 @@
               .querySelectorAll('span[class*="edited"], time, button')
               .forEach((el) => el.remove());
             const replyText = replyClone.innerText.trim();
-
             const replyAuthor =
               replyBlock
                 .querySelector('[class*="username"]')
@@ -12484,7 +12118,6 @@
       if (!img) return false;
       if (img.className.includes("avatar") || img.closest('[class*="avatar"]'))
         return false;
-
       if (img.className.includes("emoji") || img.alt?.match(/:\w+:/))
         return false;
       if (img.naturalWidth > 0 && img.naturalWidth < 50) return false;
@@ -12599,114 +12232,10 @@
 
       submenu.addEventListener("mouseenter", cancelCloseGlobalMenu);
       submenu.addEventListener("mouseleave", () => {
-
         submenu.remove();
         scheduleCloseGlobalMenu();
       });
       return submenu;
-    }
-
-    function showManualModal() {
-      const existing = document.getElementById("mod-manual-modal");
-      if (existing) {
-        existing.remove();
-        return;
-      }
-
-      const overlay = document.createElement("div");
-      overlay.id = "mod-manual-modal";
-      overlay.style.cssText = `
-        position: fixed; inset: 0; background: rgba(0,0,0,0.65);
-        z-index: 999998; display: flex; align-items: center; justify-content: center;
-      `;
-
-      const box = document.createElement("div");
-      box.style.cssText = `
-        background: #2b2d31;
-        width: min(680px, 92vw); max-height: 80vh;
-        display: flex; flex-direction: column;
-        box-shadow: 0 16px 48px rgba(0,0,0,0.6);
-        color: #dcddde;
-      `;
-
-      const head = document.createElement("div");
-      head.style.cssText =
-        "padding: 14px 18px 10px; font-size: 15px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center;";
-      head.innerHTML = `<span>📖 ${t("tip_manual")}</span><span style="cursor:pointer;font-size:18px;color:#72767d;" id="mod-manual-close">✕</span>`;
-
-      const body = document.createElement("div");
-      body.className = "mm-body-scroll";
-      body.style.cssText = "overflow-y: auto; padding: 16px 18px; flex: 1; display:flex; flex-direction:column; gap:14px;";
-      body.innerHTML = t("manual_content_sections");
-
-      const footer = document.createElement("div");
-      footer.className = "mm-footer";
-      const debugChecked = GMStore.get("debugModeEnabled", false) === true;
-      footer.innerHTML = `
-        <label class="mm-debug-label" id="mod-manual-debug-label">
-          <input type="checkbox" id="mod-manual-debug-cb" ${debugChecked ? "checked" : ""}>
-          <span>🐛 ${t("mod_manual_debug_toggle")}</span>
-        </label>
-      `;
-
-      const mmStyle = document.createElement("style");
-      mmStyle.textContent = `
-        #mod-manual-modal .mm-section{border-radius:7px;padding:11px 14px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
-        #mod-manual-modal .mm-section.accent-blue{background:rgba(88,101,242,.07);border-color:rgba(88,101,242,.22)}
-        #mod-manual-modal .mm-section.accent-green{background:rgba(35,165,90,.06);border-color:rgba(35,165,90,.22)}
-        #mod-manual-modal .mm-section.accent-yellow{background:rgba(240,178,50,.06);border-color:rgba(240,178,50,.22)}
-        #mod-manual-modal .mm-section.accent-wormhole{background:rgba(88,101,242,.06);border-color:rgba(88,101,242,.2)}
-        #mod-manual-modal .mm-sec-title{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:6px}
-        #mod-manual-modal .mm-sec-title.c-blue{color:#8891f7}
-        #mod-manual-modal .mm-sec-title.c-green{color:#2dc770}
-        #mod-manual-modal .mm-sec-title.c-yellow{color:#f0b232}
-        #mod-manual-modal .mm-sec-title.c-worm{color:#a5b4fc}
-        #mod-manual-modal .mm-sec-title.c-default{color:#b5bac1}
-        #mod-manual-modal .mm-content{font-size:13px;color:#dbdee1;line-height:1.75}
-        #mod-manual-modal .mm-content b{color:#fff}
-        #mod-manual-modal .mm-key{background:#1e1f22;padding:1px 6px;border-radius:4px;font-family:monospace;color:#eee;font-size:11px;border:1px solid #3f4147}
-        #mod-manual-modal .mm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
-        #mod-manual-modal .mm-row{display:flex;gap:6px;align-items:baseline}
-        #mod-manual-modal .mm-tag{background:rgba(88,101,242,.25);color:#a5b4fc;border-radius:3px;padding:0 5px;font-size:10px;font-weight:700;flex-shrink:0}
-        #mod-manual-modal .mm-tag.g{background:rgba(35,165,90,.25);color:#57f287}
-        #mod-manual-modal .mm-tag.y{background:rgba(240,178,50,.25);color:#f0b232}
-        #mod-manual-modal .mm-body-scroll{scrollbar-width:thin;scrollbar-color:rgba(88,101,242,.45) transparent}
-        #mod-manual-modal .mm-body-scroll::-webkit-scrollbar{width:8px}
-        #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-track{background:transparent}
-        #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-thumb{background:rgba(88,101,242,.35);border-radius:4px;border:2px solid transparent;background-clip:padding-box}
-        #mod-manual-modal .mm-body-scroll::-webkit-scrollbar-thumb:hover{background:rgba(88,101,242,.6);border:2px solid transparent;background-clip:padding-box}
-        #mod-manual-modal .mm-footer{flex-shrink:0;padding:10px 18px;border-top:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.12);display:flex;align-items:center}
-        #mod-manual-modal .mm-debug-label{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-size:12px;color:#80848e;transition:color .15s}
-        #mod-manual-modal .mm-debug-label:hover{color:#b5bac1}
-        #mod-manual-modal .mm-debug-label input[type=checkbox]{accent-color:#5865f2;cursor:pointer;width:13px;height:13px}
-      `;
-      document.head.appendChild(mmStyle);
-
-      box.appendChild(head);
-      box.appendChild(body);
-      box.appendChild(footer);
-      overlay.appendChild(box);
-      dmtGetPortal().appendChild(overlay);
-      overlay.style.pointerEvents = "auto";
-
-      const close = () => { overlay.remove(); mmStyle.remove(); };
-      overlay.addEventListener("click", (e) => {
-        if (e.target === overlay) close();
-      });
-      box.querySelector("#mod-manual-close").onclick = close;
-
-      const debugCb = footer.querySelector("#mod-manual-debug-cb");
-      debugCb.onchange = () => {
-        const next = debugCb.checked;
-        GMStore.set("debugModeEnabled", next);
-        dmtConfirm(t("rescue_reload_msg")).then((ok) => {
-          if (ok) {
-            setTimeout(() => location.reload(), 300);
-          } else {
-
-          }
-        });
-      };
     }
 
     function createDropdown(
@@ -12758,25 +12287,21 @@
           },
         ),
       );
-
       rightContainer.appendChild(
         createHeaderIcon("⇄", t("tip_logic"), config.swapLogic, () =>
           localStorage.setItem("copySwapLogic", !config.swapLogic),
         ),
       );
-
       rightContainer.appendChild(
         createHeaderIcon("␣", t("tip_space"), config.appendSpace, () =>
           localStorage.setItem("copyAppendSpace", !config.appendSpace),
         ),
       );
-
       rightContainer.appendChild(
         createHeaderIcon("↵", t("tip_newline"), config.appendNewLine, () =>
           localStorage.setItem("copyAppendNewLine", !config.appendNewLine),
         ),
       );
-
       const symIcon = document.createElement("span");
       symIcon.className = `msg-copy-header-icon ${isSymbolsView ? "active" : ""}`;
       symIcon.innerText = "☆";
@@ -12800,7 +12325,6 @@
           },
         ),
       );
-
       const langIcon = document.createElement("span");
       langIcon.className = "msg-copy-header-icon";
       langIcon.innerText = "🌐";
@@ -12811,7 +12335,6 @@
         showLanguageSelector();
       };
       rightContainer.appendChild(langIcon);
-
       const gearWrap = document.createElement("span");
       gearWrap.className = "dmt-gear-wrap";
 
@@ -12827,7 +12350,7 @@
 
       gearWrap.appendChild(gearIcon);
 
-      const hasAnyNew = Object.keys(NEW_FEATURES).some(k => isFeatureNew(k));
+      const hasAnyNew = MODULE_DEFS.some(m => isFeatureNew(m.storageKey));
       if (hasAnyNew) {
         const dot = document.createElement("span");
         dot.className = "dmt-gear-dot";
@@ -12859,7 +12382,6 @@
           };
         }
         const gDS = window._symPtrDragState;
-
         if (!gDS.pagFlipping) {
           if (gDS._docCleanup) { gDS._docCleanup(); gDS._docCleanup = null; }
           if (gDS.pagTimer) { clearTimeout(gDS.pagTimer); gDS.pagTimer = null; }
@@ -12874,7 +12396,6 @@
           const docMove = (ev) => {
             if (!gDS.active || ev.pointerId !== gDS.pointerId) return;
             const el = document.elementFromPoint(ev.clientX, ev.clientY);
-
             const pagBtn = el?.closest("[data-dmt-pag]");
             if (pagBtn && !pagBtn.disabled) {
               if (!gDS.pagTimer) {
@@ -12887,7 +12408,6 @@
             } else {
               if (gDS.pagTimer) { clearTimeout(gDS.pagTimer); gDS.pagTimer = null; }
             }
-
             const dd = document.querySelector(".msg-copy-dropdown");
             if (!dd) return;
             dd.querySelectorAll("[data-abs-idx]").forEach((r) => (r.style.outline = ""));
@@ -12912,7 +12432,6 @@
               return r ? parseInt(r.dataset.absIdx, 10) : -1;
             })();
             if (tgt === -1 || src === tgt) return;
-
             const arr = [...config.symbols];
             const [moved] = arr.splice(src, 1);
             arr.splice(tgt, 0, moved);
@@ -12968,7 +12487,6 @@
               handle.style.color = "#555";
               row.style.opacity = "1";
               if (gDS.pagFlipping) return;
-
               if (gDS.pagTimer) { clearTimeout(gDS.pagTimer); gDS.pagTimer = null; }
               gDS.active = false; gDS.srcIdx = -1;
               gDS._docCleanup?.(); gDS._docCleanup = null;
@@ -13141,21 +12659,15 @@
           mediaUrl || "",
         );
         const _fiMediaEl = mediaUrl ? findMediaElementByUrl(container, mediaUrl) : null;
-
         const _fiValidMedia =
           mediaUrl &&
           !_fiIsAvatarLikeUrl &&
           (!_fiMediaEl || (_fiMediaEl.tagName === "IMG" && isValidContentImage(_fiMediaEl)));
-
         if (_fiValidMedia && isModEnabled("mod_floatimage") && _floatImageInstance) {
-
           const fiRow = document.createElement("div");
           fiRow.style.cssText = "display:flex;align-items:center;gap:6px;";
 
-          let newBadge = null;
-
           const fiBtn = document.createElement("button");
-
           fiBtn.style.cssText = "flex:1;display:flex;align-items:center;gap:7px;text-align:left;";
 
           const fiBtnLabel = document.createElement("span");
@@ -13184,33 +12696,9 @@
             e.preventDefault();
             e.stopPropagation();
             _floatImageInstance.create(mediaUrl, e.clientX, e.clientY);
-
-            if (newBadge) {
-              markFeatureSeen("fi_poker_stack");
-              newBadge.remove();
-            }
             closeGlobalMenu();
           });
           fiRow.appendChild(fiBtn);
-
-          if (isFeatureNew("fi_poker_stack")) {
-            newBadge = document.createElement("span");
-            newBadge.title = t("fi_new_badge_tip");
-            newBadge.style.cssText = [
-              "display:inline-flex",
-              "align-items:center",
-              "padding:1px 6px",
-              "border-radius:8px",
-              "font-size:10px",
-              "font-weight:600",
-              "flex-shrink:0",
-              "color:#fff",
-              "background:var(--dmt-accent, #5865f2)",
-              "animation:dmt-fi-new-pulse 2s ease-in-out infinite",
-            ].join(";");
-            newBadge.textContent = t("fi_new_badge_label");
-            fiRow.appendChild(newBadge);
-          }
 
           const hoverBadge = document.createElement("span");
           hoverBadge.title = t("fi_hover_badge_tip");
@@ -13261,9 +12749,8 @@
           ].join(";");
           styleBtn.innerHTML =
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-
           const styleDot = renderMustKnowDot("fi_drag_float");
-          if (styleDot) styleBtn.appendChild(styleDot);
+          if (styleDot) { styleDot.dataset.tip = "fi_drag_float"; styleBtn.appendChild(styleDot); }
           styleBtn.addEventListener("mouseenter", () => {
             styleBtn.style.color = "var(--dmt-text-primary, #dcddde)";
           });
@@ -13310,9 +12797,7 @@
             ].join(";");
             pop.addEventListener("click", (e) => e.stopPropagation());
             pop.addEventListener("mousedown", (e) => e.stopPropagation());
-
             pop.style.pointerEvents = "auto";
-
             pop.addEventListener("mouseenter", cancelCloseGlobalMenu);
             pop.addEventListener("mouseleave", scheduleCloseGlobalMenu);
 
@@ -13320,7 +12805,6 @@
             const POP_W_ESTIMATE = 246;
             const POP_H_ESTIMATE = 282;
             const openUpward = btnRect.bottom + POP_H_ESTIMATE > window.innerHeight;
-
             pop.style.left =
               Math.round(Math.max(8, Math.min(btnRect.left, window.innerWidth - POP_W_ESTIMATE - 8))) + "px";
             if (openUpward) {
@@ -13350,7 +12834,6 @@
               slider.step = String(step);
               slider.value = String(value);
               slider.style.cssText = "width:100%;accent-color:var(--dmt-accent, #5865f2);";
-
               slider.addEventListener("input", () => {
                 const v = Number(slider.value);
                 valueText.textContent = String(v);
@@ -13392,21 +12875,15 @@
               _floatImageInstance.getDragFloatEnabled(),
               (v) => {
                 _floatImageInstance.setDragFloatEnabled(v);
-                ackMustKnow("fi_drag_float");
-                rowDot?.remove();
-                styleDot?.remove();
                 if (v) dmtShowToast(t("fi_drag_hint"), { duration: 6000, wrap: true });
                 else dmtShowToast(t("fi_drag_off_toast"));
               },
             );
             dragFloatRow.row.title = t("fi_drag_hint");
-            const rowDot = renderMustKnowDot("fi_drag_float");
-            if (rowDot) {
-              rowDot.style.top = "0";
-              rowDot.style.right = "-11px";
-              dragFloatRow.labelText.style.position = "relative";
-              dragFloatRow.labelText.appendChild(rowDot);
-            }
+            dragFloatRow.labelText.style.position = "relative";
+            dmtAttachTipDot(dragFloatRow.labelText, "fi_drag_float",
+              () => ({ title: t("tip_drag_title"), lines: [t("tip_drag_pin"), t("tip_drag_native"), t("tip_drag_youtube")] }),
+              { color: "#f0b232", offset: ["-5px", "-18px"], onEnter: cancelCloseGlobalMenu, onLeave: scheduleCloseGlobalMenu });
             pop.appendChild(dragFloatRow.row);
 
             const animRow = _fiToggleRow(
@@ -13471,13 +12948,11 @@
             );
             pop.style.left = correctedLeft + "px";
             if (openUpward) {
-
               if (btnRect.top - realH - 6 < 8) {
                 pop.style.bottom = "";
                 pop.style.top = Math.round(btnRect.bottom + 6) + "px";
               }
             } else if (btnRect.bottom + realH + 6 > window.innerHeight) {
-
               pop.style.top = "";
               pop.style.bottom = Math.round(window.innerHeight - btnRect.top + 6) + "px";
             }
@@ -13494,6 +12969,7 @@
               (e) => {
                 if (e.target === styleBtn || styleBtn.contains(e.target)) return;
                 if (fiStylePopover && fiStylePopover.contains(e.target)) return;
+                if (e.target.closest?.(".dmt-tip")) return;
                 _fiClosePopover();
               },
               { capture: true, signal: fiStyleClickAC.signal },
@@ -13547,15 +13023,12 @@
           container.querySelectorAll('a[class*="originalLink"]'),
         ).filter((link) => {
           const href = link.href || "";
-
           const isDiscordCdn =
             href.includes("cdn.discordapp.com/attachments/") ||
             href.includes("media.discordapp.net/attachments/");
           if (!isDiscordCdn) {
-
             const safeSrc = link.dataset?.safeSrc || "";
             if (safeSrc.includes("/external/")) return true;
-
             if (/[?&]format=(jpg|jpeg|png|gif|webp)(&|$)/i.test(href)) return true;
             return isLikelyMediaFile(href);
           }
@@ -13564,7 +13037,6 @@
             const pathname = new URL(href).pathname;
             const hasNonMediaExt = /\.(zip|rar|7z|gz|tar|pdf|txt|doc|docx|xls|xlsx|ppt|pptx|json|xml|csv|exe|dmg|apk|js|ts|html|css)([?#]|$)/i.test(pathname);
             if (hasNonMediaExt) return false;
-
             if (_attachmentSeenPaths.has(pathname)) return false;
             _attachmentSeenPaths.add(pathname);
           } catch (_) {}
@@ -13573,7 +13045,6 @@
         });
 
         const _fileSeenPaths = new Set([..._attachmentSeenPaths]);
-
         const fileAttachmentLinks = Array.from(
           container.querySelectorAll('a[class*="fileNameLink_"], a[class*="metadataDownload_"]'),
         ).filter((link) => {
@@ -13602,7 +13073,6 @@
           return allAnchors.filter((a) => {
             const href = a.href;
             if (!href || existingHrefs.has(href)) return false;
-
             return isLikelyMediaFile(href);
           });
         })();
@@ -13610,7 +13080,6 @@
         const resolveUrlForComparison = (url) => {
           if (!url) return "";
           try {
-
             if (url.includes("/external/")) {
               const match = url.match(/\/external\/[^/]+\/(https?)\/(.+)/);
               if (match) {
@@ -13618,7 +13087,6 @@
                 return resolved.split("?")[0];
               }
             }
-
             return new URL(url).pathname;
           } catch (e) {
             DEBUG && console.warn("[resolveUrlForComparison] URL 解析失敗，回退原始值", url, e);
@@ -13677,7 +13145,6 @@
           dlTipIcon.title = t("tip_download_media");
           dlTipIcon.onmouseenter = () => { dlTipIcon.style.color = "rgba(185,187,190,0.9)"; };
           dlTipIcon.onmouseleave = () => { dlTipIcon.style.color = "rgba(185,187,190,0.45)"; };
-
           dlTipIcon.addEventListener("click", (e) => e.stopPropagation());
           dlBtn.appendChild(dlTipIcon);
 
@@ -13698,7 +13165,6 @@
 
             attachmentLinks.forEach((link, index) => {
               const rawUrl = resolveRealFileUrl(link);
-
               let sourceEl = findMediaElementByUrl(container, rawUrl);
               if (!sourceEl) sourceEl = visualMedia[index] || visualMedia[0];
 
@@ -13718,7 +13184,6 @@
 
             embedVideos.forEach((video, i) => {
               let rawUrl = video.src || video.querySelector("source")?.src;
-
               if (rawUrl && rawUrl.includes("/external/")) {
                 rawUrl = _dmtExtractExternalUrl(rawUrl) || rawUrl;
               }
@@ -13761,7 +13226,6 @@
                 rawUrl,
                 baseOffset + i,
               );
-
               if (
                 filename &&
                 !/\.(mp4|webm|mov|mkv|jpg|jpeg|png|gif|webp)$/i.test(filename)
@@ -13785,9 +13249,7 @@
             const fileBaseOffset = attachmentLinks.length + embedVideos.length + markdownMediaLinks.length;
             fileAttachmentLinks.forEach((link, i) => {
               const rawUrl = link.href;
-
               const displayName = link.textContent?.trim() || "";
-
               let filename = displayName || (() => {
                 try {
                   const p = new URL(rawUrl).pathname;
@@ -13835,12 +13297,10 @@
             let toastMsg;
 
             if (e.shiftKey) {
-
               const prefix = config.linkText || "";
               textToCopy = collected.map((u) => `[${prefix || u}](${u})`).join("\n");
               toastMsg = t("copy_media_prefixed", { n: collected.length });
             } else {
-
               textToCopy = collected.join("\n");
               toastMsg = t("copy_media_urls", { n: collected.length });
             }
@@ -13872,12 +13332,10 @@
         if (links.length > 1)
           addItem("copy", t("copy_all_links"), links.join("\n"));
         if (links.length >= 1) {
-
           const linkPrefix = config.linkText || "";
 
           const labelStyle =
             linkPrefix && linkPrefix !== "" ? `style="color:cyan"` : "";
-
           const displayLabel = linkPrefix ? escHtml(linkPrefix) : " ";
           const bracketed = links
             .map((url) => `[${linkPrefix}](${url})`)
@@ -13893,7 +13351,6 @@
           const editBtn = document.createElement("span");
           editBtn.className = "msg-copy-edit-btn";
           editBtn.innerText = "✏️";
-
           ["mousedown", "mouseup", "click"].forEach((evt) => {
             editBtn.addEventListener(evt, (e) => e.stopPropagation());
           });
@@ -14019,7 +13476,6 @@
         ];
 
         const CONV_PREF_KEY  = (type) => `conv_pref_${type}`;
-        const CONV_SEEN_KEY  = "conv_pref_seen";
         function getConvPrefs(type) {
           const raw = GMStore.get(CONV_PREF_KEY(type), "");
           return raw ? raw.split(",").filter(Boolean) : [];
@@ -14027,18 +13483,7 @@
         function setConvPrefs(type, domains) {
           GMStore.set(CONV_PREF_KEY(type), domains.join(","));
         }
-        function isConvPrefSeen() {
-          return GMStore.get(CONV_SEEN_KEY, "") === "1";
-        }
-        function markConvPrefSeen() {
-          GMStore.set(CONV_SEEN_KEY, "1");
-        }
-
         function openConvPrefPanel(anchorEl) {
-          markConvPrefSeen();
-
-          document.querySelectorAll(".dmt-conv-gear-badge").forEach(b => b.remove());
-
           const existing = document.getElementById("dmt-conv-pref-panel");
           if (existing) { existing.remove(); return; }
 
@@ -14071,16 +13516,13 @@
               row.className = "dmt-cp-row";
               const chk = document.createElement("input");
               chk.type = "checkbox";
-
               chk.checked = prefs.length === 0 || prefs.includes(domain);
               chk.dataset.domain = domain;
               chk.dataset.type   = group.type;
               chk.addEventListener("change", () => {
-
                 const checked = [...panel.querySelectorAll(`input[data-type="${group.type}"]`)]
                   .filter(c => c.checked)
                   .map(c => c.dataset.domain);
-
                 const allDomains = [...new Set(group.domains)];
                 const newPrefs = checked.length === allDomains.length ? [] : checked;
                 setConvPrefs(group.type, newPrefs);
@@ -14141,7 +13583,6 @@
           pixiv: [],
         };
         links.forEach((url) => {
-
           let currentHost = null;
           let path = null;
           try {
@@ -14149,7 +13590,6 @@
             currentHost = urlObj.hostname.replace(/^www\./, "");
             path = urlObj.pathname + urlObj.search;
           } catch (_) {
-
           }
           if (url.includes("discordapp.net/external/"))
             addItem(
@@ -14193,7 +13633,6 @@
             if (id) collectedLinks.pixiv.push({ id, host: currentHost });
           }
           if (/\.(jpg|png|gif)$/.test(url)) {
-
             const isPixivHost =
               currentHost === "pixiv.cat" ||
               (currentHost && currentHost.endsWith(".pximg.net"));
@@ -14201,7 +13640,6 @@
               ? url.match(/(\d+)(?:_p\d+)?\.(jpg|png|gif)$/)
               : url.match(/(\d+)_p\d+\.(jpg|png|gif)$/);
             if (match) {
-
               addItem(
                 "convert",
                 t("to_pixiv"),
@@ -14221,7 +13659,6 @@
           if (items.length === 1) processor(items[0], false);
           else processor(items, true);
         };
-
         const stripQueryForThreads = (type, path) => {
           if (type !== "threads" || path.startsWith("/intent/")) return path;
           const noQuery = path.split("?")[0];
@@ -14237,7 +13674,6 @@
               const sourceDomains = new Set(data.map((d) => d.host));
               group.domains.forEach((domain) => {
                 if (sourceDomains.size === 1 && sourceDomains.has(domain)) return;
-
                 if (prefs.length > 0 && !prefs.includes(domain)) return;
                 const allConverted = data
                   .map((d) => `https://${domain}${stripQueryForThreads(group.type, d.path)}`)
@@ -14251,7 +13687,6 @@
             } else {
               group.domains.forEach((domain) => {
                 if (domain !== data.host) {
-
                   if (prefs.length > 0 && !prefs.includes(domain)) return;
                   addItem(
                     "convert",
@@ -14279,18 +13714,8 @@
           gear.style.cssText = "position:static; transform:none; flex-shrink:0; opacity:1; width:28px; display:flex; align-items:center; justify-content:center; cursor:pointer; border-left:1px solid rgba(255,255,255,0.07);";
           gear.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 
-          if (!isConvPrefSeen()) {
-            gear.classList.add("unseen");
-            const badge = document.createElement("span");
-            badge.className = "dmt-conv-gear-badge";
-            badge.style.cssText = "position:absolute; top:4px; right:4px;";
-            gear.style.position = "relative";
-            gear.appendChild(badge);
-          }
-
           gear.addEventListener("click", (e) => {
             e.stopPropagation();
-            document.querySelectorAll(".dmt-conv-gear.unseen").forEach(g => g.classList.remove("unseen"));
             openConvPrefPanel(gear);
           });
 
@@ -14372,19 +13797,16 @@
         if (_webhookInstance && _webhookInstance.getWebhooks().length > 0) {
 
           const _getMsgPermalink = () => {
-
             const listId = container.getAttribute("data-list-item-id") || "";
             const idMatch = listId.match(/chat-messages-(\d+)-(\d+)$/);
             if (idMatch) {
               const channelId = idMatch[1];
               const messageId = idMatch[2];
-
               const pathMatch = location.pathname.match(/^\/channels\/([^/]+)\//);
               if (pathMatch) {
                 return `https://discord.com/channels/${pathMatch[1]}/${channelId}/${messageId}`;
               }
             }
-
             const a = container.querySelector('a[class*="timestamp_"][href*="/channels/"]');
             if (a) {
               const href = a.getAttribute("href") || "";
@@ -14422,7 +13844,6 @@
             ].join(";");
 
             _webhookInstance.getWebhooks().forEach((wh) => {
-
               const row = document.createElement("div");
               row.style.cssText = [
                 "display:flex", "align-items:center",
@@ -14477,7 +13898,6 @@
               ].join(";");
               hint.onmouseenter = () => { hint.style.opacity = "1"; };
               hint.onmouseleave = () => { hint.style.opacity = "0.55"; };
-
               hint.onclick = (e) => {
                 e.stopPropagation();
                 cancelCloseGlobalMenu();
@@ -14507,7 +13927,6 @@
             if (!msgText) { showToast(t("no_content")); return; }
             const permalink = keepSource ? _getMsgPermalink() : null;
             const payload = permalink ? `${msgText}\n${permalink}` : msgText;
-
             const channelUrl = (wh.guild_id && wh.channel_id)
               ? `https://discord.com/channels/${wh.guild_id}/${wh.channel_id}`
               : null;
@@ -14592,7 +14011,6 @@
 
       const btn = document.createElement("button");
       btn.className = "msg-copy-btn";
-
       btn.innerHTML = `<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true" style="display:block;pointer-events:none">
         <circle cx="2.5" cy="2.5"  r="1.5"/>
         <circle cx="7.5" cy="2.5"  r="1.5"/>
@@ -14601,8 +14019,6 @@
         <circle cx="2.5" cy="11.5" r="1.5"/>
         <circle cx="7.5" cy="11.5" r="1.5"/>
       </svg>`;
-
-      let _isMenuRendered = false;
 
       const _calcDropdownPos = (anchorBtn, dropdown) => {
         const btnRect = anchorBtn.getBoundingClientRect();
@@ -14659,14 +14075,12 @@
       };
 
       const showMenu = () => {
-
         if (globalActiveDropdown) closeGlobalMenu();
 
         const text = getMessageText(msg);
         const mediaUrl = extractExternalMediaUrl(msg);
 
         if (!text && !mediaUrl) {
-
           return;
         }
 
@@ -14697,13 +14111,11 @@
         dropdown.classList.remove("dmt-leaving");
         dropdown.classList.add("dmt-entering");
         dropdown.addEventListener("animationend", (e) => {
-
           if (e.target === dropdown) dropdown.classList.remove("dmt-entering");
         }, { once: true });
       };
 
       const _msFindDiscordBtnContainer = () => {
-
         for (const child of msg.children) {
           const childClass =
             typeof child.className === "string"
@@ -14713,7 +14125,6 @@
             return child;
           }
         }
-
         for (const child of msg.children) {
           for (const grandchild of child.children) {
             const gcClass =
@@ -14721,7 +14132,6 @@
                 ? grandchild.className
                 : (grandchild.getAttribute?.("class") ?? "");
             if (gcClass.includes("buttonContainer")) {
-
               if (
                 !grandchild.closest('[class*="content__"]') &&
                 !grandchild.closest('[class*="embedFull"]') &&
@@ -14746,14 +14156,12 @@
           discordBtnContainer = _msFindDiscordBtnContainer();
         }
         if (!discordBtnContainer) return;
-
         const inner =
           discordBtnContainer.querySelector('div[class*="buttonsInner"]') ||
           discordBtnContainer.querySelector('div[class*="buttons__"]');
         if (!inner) return;
         const innerWidth = inner.offsetWidth;
         if (!innerWidth) return;
-
         btn.style.right = `${innerWidth + 8}px`;
       };
       msg.addEventListener("mouseenter", _msRecalcCopyBtnRight);
@@ -14762,7 +14170,6 @@
         config = getConfig();
         if (config.triggerMode === "hover") {
           cancelCloseGlobalMenu();
-
           if (globalActiveDropdown && globalActiveBtn === btn) return;
           showMenu();
         }
@@ -14793,7 +14200,6 @@
       }
     };
     document.addEventListener("click", _globalCloseMenuHandler);
-
     CleanupRegistry.add(() => {
       document.removeEventListener("click", _globalCloseMenuHandler);
     });
@@ -14817,7 +14223,6 @@
               if (!isIntersecting) continue;
               attachToMessage(target);
             }
-
             if (target.dataset.copyAttached) obs.unobserve(target);
           }
         },
@@ -14839,7 +14244,6 @@
         if (location.href === _lastUrl) return;
         _lastUrl = location.href;
         io.disconnect();
-
         setTimeout(() => {
           document
             .querySelectorAll("div[data-list-item-id]")
@@ -14870,7 +14274,6 @@
         const changed = location.href !== _lastUrl;
         if (changed) {
           _handleUrlChange();
-
           _pollInterval = 1000;
           clearTimeout(_cooldownTimer);
           _cooldownTimer = setTimeout(() => {
@@ -14887,7 +14290,6 @@
           clearTimeout(_cooldownTimer);
           _urlCheckTimer = null;
         } else {
-
           _handleUrlChange();
           _pollInterval = 1000;
           _urlCheckTimer = setTimeout(_checkUrlChange, _pollInterval);
@@ -14916,7 +14318,6 @@
         }
       };
       CleanupRegistry.add(_moduleBCleanup);
-
       ModuleCleanupRegistry.add("mod_message", _moduleBCleanup);
 
       DEBUG &&
@@ -15367,7 +14768,6 @@
     const _RECENTLY_USED_DEFAULT = 3;
     const _RECENTLY_USED_MIN = 3;
     const _RECENTLY_USED_MAX_CAP = 10;
-
     const _GIF_CACHE_MAX_DEFAULT = 120;
     const _GIF_CACHE_MAX_MIN = 30;
     const _GIF_CACHE_MAX_CAP = 500;
@@ -15417,13 +14817,11 @@
       const recent = getRecentlyUsed(type);
       const newKey = typeof item === 'object'
         ? (item.url || item.stableUrl || item.content) : item;
-
       const filtered = recent.filter(r => {
         const rk = typeof r === 'object' ? (r.url || r.stableUrl || r.content) : r;
         return rk !== newKey;
       });
       filtered.unshift(item);
-
       GMStore.set(_recentKey(type), filtered.slice(0, _RECENTLY_USED_MAX_CAP), true);
     }
 
@@ -15447,10 +14845,8 @@
       const newCols = Object.fromEntries(entries);
       saveCollections(type, newCols);
     }
-
     function renameCollection(type, oldName, newName) {
       const cols = getCollections(type);
-
       const entries = Object.entries(cols).map(([k, v]) =>
         k === oldName ? [newName, v] : [k, v]
       );
@@ -15462,11 +14858,9 @@
 
       let item = content;
       if (typeof content === "string") {
-
         if (content.startsWith("http")) {
           item = parseMediaUrl(content, type);
         } else {
-
           item = { content: content, type: "text" };
         }
       }
@@ -15494,7 +14888,6 @@
         }
 
         if (type === TYPES.GIF || type === TYPES.STICKER) {
-
           const downloadUrl =
             typeof item === "object"
               ? item.url || item.content || item.stableUrl
@@ -15521,7 +14914,6 @@
           ".my-chat-input-folder-btn button",
         );
         if (inputFolderBtn) {
-
           inputFolderBtn.classList.remove("my-eat-anim");
 
           void inputFolderBtn.offsetWidth;
@@ -15533,7 +14925,6 @@
           }, 800);
         }
       } else {
-
         showEmojiToast(t("em_col_add_duplicate", { g: colName }));
       }
     }
@@ -15541,11 +14932,9 @@
     const GIF_CACHE_PREFIX = "gifcache_";
     const GIF_CACHE_INDEX = "gifcache_index";
     const GIF_MAX_BYTES = 400 * 1024;
-
     function getGifCacheMax() {
       return getEmojiModuleSettings().gifCacheMax;
     }
-
     let _gifCacheEvictNotified = false;
 
     let _idbPromise = null;
@@ -15556,13 +14945,11 @@
         req.onupgradeneeded = (e) => {
           e.target.result.createObjectStore("blobs", { keyPath: "id" });
         };
-
         req.onblocked = () => {
           DEBUG && console.warn("[GifCache IDB] open blocked — 請關閉其他分頁的 Discord 標籤後重試");
         };
         req.onsuccess = (e) => resolve(e.target.result);
         req.onerror = (e) => {
-
           _idbPromise = null;
           reject(e.target.error);
         };
@@ -15609,12 +14996,10 @@
     async function readGifCache(url) {
       const k = gifCacheKey(url);
       const gmKey = GIF_CACHE_PREFIX + k;
-
       try {
         const val = GMStore.get(gmKey, null);
         if (val) return val;
       } catch (_) {}
-
       try {
         const val = await idbGet(k);
         if (val) return val;
@@ -15631,17 +15016,14 @@
         } else {
           await idbPut(k, dataUrl);
         }
-
         try {
           const idx = GMStore.get(GIF_CACHE_INDEX, [], true);
           if (!idx.includes(k)) {
             idx.push(k);
           }
-
           let evictedAny = false;
           while (idx.length > getGifCacheMax()) {
             const evictKey = idx.shift();
-
             try { GMStore.del(GIF_CACHE_PREFIX + evictKey); } catch (_) {}
             try { await idbDelete(evictKey); } catch (_) {}
             evictedAny = true;
@@ -15659,7 +15041,6 @@
     }
 
     async function fetchAndCacheMedia(url, onProgress = null) {
-
       try {
         const cached = await readGifCache(url);
         if (cached) {
@@ -15684,7 +15065,6 @@
               resolve(null);
               return;
             }
-
             try {
               const mime =
                 res.responseHeaders
@@ -15732,7 +15112,6 @@
 
     async function attachGifFallback(imgEl, originalUrl, stableUrl, { skipCache = false } = {}) {
       if (!originalUrl || !originalUrl.startsWith("http")) return;
-
       const cacheTarget =
         stableUrl && stableUrl.startsWith("http") ? stableUrl : originalUrl;
 
@@ -15744,7 +15123,6 @@
       }
 
       if (cachedDataUrl) {
-
         imgEl.src = cachedDataUrl;
         return;
       }
@@ -15814,7 +15192,6 @@
             url.includes("media.discordapp.net")
           ) {
             const thumbParams = new URLSearchParams(searchParams);
-
             thumbParams.set("width", "400");
             thumbParams.set("height", "300");
 
@@ -15824,12 +15201,10 @@
             result.thumbnail = result.stableUrl;
           }
         } else {
-
           result.thumbnail = url;
         }
       } catch (e) {
         console.error("[parseMediaUrl] Failed to parse:", url, e);
-
         result.thumbnail = url;
         result.stableUrl = url;
       }
@@ -15900,11 +15275,9 @@
       let thumbnailUrl = null;
 
       if (typeof content === "object" && content !== null) {
-
         actualContent = content.content || content.url || content.stableUrl;
         thumbnailUrl = content.thumbnail || content.stableUrl || content.url;
       } else {
-
         actualContent = content;
         thumbnailUrl = content;
       }
@@ -15915,7 +15288,6 @@
         actualContent.startsWith("blob:");
 
       if (isUrl) {
-
         const displayUrl = thumbnailUrl || actualContent;
 
         if (actualContent.includes(".mp4") || actualContent.includes(".webm")) {
@@ -15923,9 +15295,7 @@
           el.muted = true;
           el.loop = true;
           el.autoplay = true;
-
           el.dataset.src = displayUrl;
-
           const vidIO = _getMediaVidIO();
           vidIO.observe(el);
           el._vidObs = { disconnect: () => vidIO.unobserve(el) };
@@ -15935,7 +15305,6 @@
           el.src = displayUrl;
 
           const _cacheTarget = actualContent || displayUrl;
-
           const _stableUrl =
             typeof content === "object" && content !== null
               ? content.stableUrl || null
@@ -15982,7 +15351,6 @@
     }
 
     function getSendableUrl(input, type) {
-
       let url = input;
       if (typeof input === "object" && input !== null) {
         url = input.stableUrl || input.url || input.content;
@@ -16068,11 +15436,9 @@
       let finalUrl = url;
 
       if (type === TYPES.EMOJI) {
-
         const isNative = getNativeMode();
         if (loadingEl) loadingEl.style.opacity = "0.5";
         try {
-
           const rawUrl =
             typeof url === "object"
               ? url.url || url.stableUrl || url.content
@@ -16082,7 +15448,6 @@
             const nativeTag = getNativeEmojiTag(result.url, result.isGif);
             finalUrl = nativeTag ? nativeTag : getSendableUrl(url, type);
           } else {
-
             if (result.isGif)
               finalUrl =
                 result.url.split("?")[0] + "?size=56&quality=lossless";
@@ -16094,12 +15459,10 @@
         }
         if (loadingEl) loadingEl.style.opacity = "1";
       } else {
-
         finalUrl = getSendableUrl(url, type);
       }
 
       pasteAndSend(finalUrl);
-
       addToRecentlyUsed(type, url);
     }
 
@@ -16108,13 +15471,10 @@
     let currentActiveTab = "General";
     let batchTargetMode = false;
     let activeBatchCollection = null;
-
     let _typeSwitchLock = false;
-
     let _emFloatMode = false;
     let _emFloatWrapper = null;
     let _emFloatCleanup = null;
-
     let _pendingScrollTarget = null;
     let activeBatchType = null;
     let dragSrcIndex = null;
@@ -16126,14 +15486,12 @@
       const rect = dropdown.getBoundingClientRect();
       let left;
       if (center) {
-
         const container =
           activeTrigger.closest('div[class*="header"], div[class*="container"]') ||
           document.body;
         const containerRect = container.getBoundingClientRect();
         left = containerRect.left + containerRect.width / 2 - rect.width / 2;
       } else {
-
         left = parseFloat(dropdown.style.left) || rect.left;
       }
       if (left < 10) left = 10;
@@ -16170,12 +15528,10 @@
         });
       const modal = document.querySelector(".my-save-modal");
       if (modal) modal.remove();
-
       if (_emFloatMode) {
         _emFloatCleanup?.();
         _emFloatCleanup = null;
         dropdown.classList.remove("floating");
-
         dropdown.style.width = "";
         dropdown.style.height = "";
         dropdown.style.minWidth = "";
@@ -16190,7 +15546,6 @@
 
     function _onDocMousedown(e) {
       if (!activeDropdown) return;
-
       if (_emFloatMode) return;
       if (e.target.closest(".my-save-modal")) return;
       if (e.target.closest(".my-popover-menu")) return;
@@ -16203,7 +15558,6 @@
     }
     document.addEventListener("mousedown", _onDocMousedown);
     CleanupRegistry.add(() => document.removeEventListener("mousedown", _onDocMousedown));
-
     ModuleCleanupRegistry.add("mod_emoji", () => document.removeEventListener("mousedown", _onDocMousedown));
 
     function startTargetSelection(type, onUrlSelected, continuous = false) {
@@ -16517,7 +15871,6 @@
       saveBtn.style.textAlign = "center";
       saveBtn.innerText = t("em_settings_save");
       saveBtn.onclick = () => {
-
         const parsed = parseInt(input.value, 10);
         const clamped = Number.isFinite(parsed)
           ? Math.min(_RECENTLY_USED_MAX_CAP, Math.max(_RECENTLY_USED_MIN, parsed))
@@ -16571,7 +15924,6 @@
 
           let media = createMediaElement(item.icon, false);
           if (!media) {
-
             media = document.createElement("div");
             media.className = "my-emoji-icon-placeholder";
             const letter = (item.key || "?").substring(0, 1).toUpperCase();
@@ -16647,7 +15999,6 @@
           delBtn.onclick = (ev) => {
             ev.stopPropagation();
             ev.stopImmediatePropagation();
-
             if (ev.shiftKey) {
               const newList = list.filter((k) => k.key !== item.key);
               saveFavs(type, newList);
@@ -16661,7 +16012,6 @@
               });
             }
             return;
-
           };
           actionsDiv.appendChild(delBtn);
 
@@ -16706,7 +16056,6 @@
         typeTab.addEventListener("mousedown", (e) => e.stopPropagation());
         typeTab.onclick = (e) => {
           e.stopPropagation();
-
           if (id === type || _typeSwitchLock) return;
           _typeSwitchLock = true;
           const dd = document.querySelector(".my-popover-menu");
@@ -16797,7 +16146,6 @@
               if (!trimmed || trimmed === name) return;
               const cols = getCollections(type);
               if (cols[trimmed]) {
-
                 dmtShowToast(`⚠️ "${trimmed}" already exists`, { duration: 2500 });
                 return;
               }
@@ -16826,7 +16174,6 @@
 
           menu.appendChild(renameItem);
           menu.appendChild(delItem);
-
           dmtGetPortal().appendChild(menu);
           menu.style.pointerEvents = "auto";
 
@@ -17053,7 +16400,6 @@
               if (!url || !url.startsWith("http")) { doneCount++; continue; }
 
               try {
-
                 const cacheKey = gifCacheKey(url);
                 try { GMStore.del(GIF_CACHE_PREFIX + cacheKey); } catch (_) {}
                 try { await idbDelete(cacheKey); } catch (_) {}
@@ -17213,7 +16559,6 @@
           del.style.height = "20px";
           del.style.borderRadius = "0 0 0 6px";
           del.style.background = "rgba(0, 0, 0, 0.6)";
-
           del.innerHTML =
             '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none; display:block;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
 
@@ -17234,17 +16579,14 @@
             stopAll(ev);
 
             cols[currentActiveTab] = cols[currentActiveTab].filter((item) => {
-
               if (typeof item === "object" && typeof url === "object") {
                 const itemKey = item.url || item.stableUrl || item.content;
                 const urlKey = url.url || url.stableUrl || url.content;
                 return itemKey !== urlKey;
               }
-
               else if (typeof item === "string" && typeof url === "string") {
                 return item !== url;
               }
-
               else {
                 const itemUrl =
                   typeof item === "object"
@@ -17294,9 +16636,7 @@
     let _recentOverlayEl = null;
     let _recentHideTimer = null;
     let _recentShowTimer = null;
-
     const RECENT_OVERLAY_HIDE_GRACE_MS = 1000;
-
     const RECENT_OVERLAY_SHOW_INTENT_MS = 150;
 
     function showRecentUsedOverlay(type, anchorEl, onChipClick) {
@@ -17322,11 +16662,9 @@
       const totalWidth = size * toShow.length + chipGap * (toShow.length - 1);
 
       let originX = panel.left;
-
       if (originX + totalWidth > window.innerWidth - 8) {
         originX = Math.max(8, window.innerWidth - 8 - totalWidth);
       }
-
       const baseTop = Math.max(8, panel.top - edgeGap - size);
 
       const SCATTER = Array.from({ length: toShow.length }, (_, i) => ({
@@ -17337,7 +16675,6 @@
 
       const overlay = document.createElement('div');
       overlay.id = 'dmt-recent-overlay';
-
       overlay.style.cssText = [
         'position:fixed', 'top:0', 'left:0',
         'width:100vw', 'height:100vh',
@@ -17347,7 +16684,6 @@
         'opacity:0',
         'transition:opacity 0.22s ease',
       ].join(';');
-
       overlay.addEventListener('mousedown', (e) => e.stopPropagation());
 
       toShow.forEach((item, i) => {
@@ -17364,7 +16700,6 @@
           `height:${size}px`,
           `--dmt-rot:${cfg.rot}deg`,
           `animation:dmt-chip-float ${2.0 + i * 0.28}s ease-in-out ${i * 0.18}s infinite`,
-
           'pointer-events:auto',
           'cursor:pointer',
         ].join(';');
@@ -17394,7 +16729,6 @@
 
       dmtGetPortal().appendChild(overlay);
       _recentOverlayEl = overlay;
-
       requestAnimationFrame(() => {
         requestAnimationFrame(() => { overlay.style.opacity = '1'; });
       });
@@ -17402,7 +16736,6 @@
 
     function hideRecentUsedOverlay(immediate = false) {
       clearTimeout(_recentHideTimer);
-
       clearTimeout(_recentShowTimer);
       const el = _recentOverlayEl || document.getElementById('dmt-recent-overlay');
       if (!el) return;
@@ -17616,10 +16949,8 @@
               items.forEach((item) => {
                 if (item.src && item.url) {
                   const cdnKey = item.src.replace(/^https?:/, "");
-
                   boundedMapSet(_klipyUrlCache, cdnKey, item.url, 2000);
                   boundedMapSet(_klipyUrlCache, item.src, item.url, 2000);
-
                   if (item.gif_src) {
                     boundedMapSet(_klipyThumbCache, item.url, item.gif_src, 1000);
                   }
@@ -17635,7 +16966,6 @@
         XMLHttpRequest.prototype.open = origOpen;
       };
       CleanupRegistry.add(_emojiXhrRestore);
-
       ModuleCleanupRegistry.add("mod_emoji", _emojiXhrRestore);
     })();
 
@@ -17643,7 +16973,6 @@
       try {
         const src = mediaEl.src || mediaEl.getAttribute("src") || "";
         if (!src) return null;
-
         if (_klipyUrlCache.has(src)) return _klipyUrlCache.get(src);
         const srcNoProto = src.replace(/^https?:/, "");
         if (_klipyUrlCache.has(srcNoProto))
@@ -17719,7 +17048,6 @@
     dropdown.addEventListener("mousedown", (e) => {
       e.stopPropagation();
     });
-
     dmtGetPortal().appendChild(dropdown);
     dropdown.style.pointerEvents = "auto";
 
@@ -17856,7 +17184,6 @@
         );
         inputs.forEach(injectInputTools);
       };
-
       runInputInjection();
 
       const buttons = pickerContainer.querySelectorAll(
@@ -17938,7 +17265,6 @@
           childList: true,
           subtree: true,
         });
-
         const _removeObserverFallbackTimer = setTimeout(() => {
           clearTimeout(_removeObserverDebounce);
           localObserver.disconnect();
@@ -17954,7 +17280,6 @@
         "click",
         (e) => {
           const target = e.target;
-
           const btn = target.closest(
             'div[aria-label="新增表情符號"], div[aria-label="Open GIF picker"], div[aria-label="Open sticker picker"], div[aria-label="開啟貼圖選取器"], div[aria-label="開啟 GIF 選取器"], button[aria-label="Select Emoji"]',
           );
@@ -17972,10 +17297,8 @@
     }
 
     function waitForPicker() {
-
       const observer = new MutationObserver((mutations, obs) => {
         if (document.hidden) return;
-
         const input = document.querySelector(
           'input[placeholder^="Search"], input[placeholder^="搜尋"], input[placeholder^="尋找"]',
         );
@@ -18013,7 +17336,6 @@
       };
 
       const injectIntoPopout = (popoutNode) => {
-
         if (popoutNode.querySelector(".my-chat-save-btn")) return;
 
         const img = popoutNode.querySelector(
@@ -18028,7 +17350,6 @@
           type = TYPES.EMOJI;
         } else if (src.includes("/stickers/")) {
           type = TYPES.STICKER;
-
         }
 
         if (!type) return;
@@ -18043,7 +17364,6 @@
           popoutNode.className.includes("reactionTooltip");
 
         if (isReactionTooltip) {
-
           btn.style.cssText = `
               position: absolute;
               top: -6px;
@@ -18060,14 +17380,12 @@
               transition: background 0.2s;
               font-size: 13px;
           `;
-
           const inner =
             popoutNode.querySelector('div[class*="reactionTooltipInner"]') ||
             popoutNode;
           inner.style.position = "relative";
           inner.appendChild(btn);
         } else {
-
           btn.style.cssText = `
               position: absolute;
               top: 7px;
@@ -18110,7 +17428,6 @@
             if (src.includes(".gif")) {
               finalUrl = src.split("?")[0] + "?size=56&quality=lossless";
             } else if (src.includes(".webp") || src.includes("animated=true")) {
-
               try {
                 const result = await detectAnimatedUrl(src);
                 if (result.isGif) {
@@ -18167,13 +17484,11 @@
   };
       document.addEventListener("mouseover", _hoverInjectHandler, true);
       CleanupRegistry.add(() => document.removeEventListener("mouseover", _hoverInjectHandler, true));
-
       ModuleCleanupRegistry.add("mod_emoji", () => document.removeEventListener("mouseover", _hoverInjectHandler, true));
 
       let _entitySaverDebounce = null;
       let _pendingNodes = [];
       const observer = new MutationObserver((mutations) => {
-
         if (document.hidden) return;
 
         for (const mutation of mutations) {
@@ -18195,7 +17510,6 @@
               : null;
             if (emojiSection) injectIntoPopout(emojiSection);
             else if (stickerSection) injectIntoPopout(stickerSection);
-
             else if (
               node.classList &&
               typeof node.className === "string" &&
@@ -18215,7 +17529,6 @@
     function initChatInputButton() {
 
       const injectButton = (container) => {
-
         if (!container.closest('[class*="channelTextArea"], [class*="channelTextarea"]')) return;
 
         const hasInputBtns =
@@ -18240,12 +17553,10 @@
         btn.className = "dmt-folder-btn";
         btn.setAttribute("type", "button");
         btn.setAttribute("aria-label", "開啟蒐藏庫");
-
         btn.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>`;
 
         btn.onclick = (e) => {
           e.stopPropagation();
-
           const dropdown = document.querySelector(".my-popover-menu");
           if (dropdown?.classList.contains("show") && activeTrigger === btn) {
             closeAllMenus();
@@ -18270,7 +17581,6 @@
         dropdown.className = "my-popover-menu input-mode show";
         dropdown.style.padding = "4px";
         dropdown.style.visibility = "visible";
-
         dropdown.style.opacity = "0";
         dropdown.style.pointerEvents = "none";
         dropdown.style.transition = "opacity 0.12s ease";
@@ -18301,7 +17611,6 @@
               closeAllMenus();
               sendCollectionItem(t.id, recentItem, null);
             };
-
             item.addEventListener('mouseenter', () => {
               clearTimeout(_recentShowTimer);
               _recentShowTimer = setTimeout(
@@ -18310,7 +17619,6 @@
               );
             });
             item.addEventListener('mouseleave', () => {
-
               clearTimeout(_recentShowTimer);
               _recentHideTimer = setTimeout(() => hideRecentUsedOverlay(), RECENT_OVERLAY_HIDE_GRACE_MS);
             });
@@ -18322,7 +17630,6 @@
         if (!_emFloatMode) {
           const popoutBtn = document.createElement("div");
           popoutBtn.className = "my-panel-popout-btn";
-
           popoutBtn.innerHTML =
             '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
             '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>' +
@@ -18340,7 +17647,6 @@
 
         const settingsBtn = document.createElement("div");
         settingsBtn.className = "my-panel-settings-btn";
-
         settingsBtn.innerHTML =
           '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
           '<circle cx="12" cy="12" r="3"></circle>' +
@@ -18403,7 +17709,6 @@
 
         clearTimeout(_inputBtnDebounce);
         _inputBtnDebounce = setTimeout(() => {
-
           _dmtFindToolbarContainers().forEach(injectButton);
           const cta = document.querySelector(CTA_SEL);
           if (cta && cta !== _ctaObsTarget) {
@@ -18413,7 +17718,6 @@
             observer.observe(document.body, { childList: true, subtree: true });
             DEBUG && console.log("[ChatInputBtn] 收斂：找到 channelTextArea 容器，切換至局部監聽", cta);
           } else if (!cta && _ctaObsTarget) {
-
             _ctaObsTarget = null;
             observer.disconnect();
             observer.observe(document.body, { childList: true, subtree: true });
@@ -18445,11 +17749,9 @@
     const _moduleCFinalCleanup = () => {
       _chatEntitySaverObs?.disconnect();
       _chatInputButtonObs?.disconnect();
-
       if (_mediaVidIOInst) { _mediaVidIOInst.disconnect(); _mediaVidIOInst = null; }
     };
     CleanupRegistry.add(_moduleCFinalCleanup);
-
     ModuleCleanupRegistry.add("mod_emoji", _moduleCFinalCleanup);
 
     setupTrigger();
@@ -18516,7 +17818,6 @@
       const list = getData();
       list.push(entry);
       saveData(list);
-
       _fetchWebhookMeta(url).then((meta) => _applyMeta(entry.id, meta)).catch(e => DEBUG && console.warn("[Webhook] meta fetch failed:", e));
       return list;
     }
@@ -18532,7 +17833,6 @@
           : w
       );
       saveData(list);
-
       _fetchWebhookMeta(url).then((meta) => _applyMeta(id, meta)).catch(e => DEBUG && console.warn("[Webhook] meta fetch failed:", e));
       return list;
     }
@@ -18545,7 +17845,6 @@
           headers: { "Content-Type": "application/json" },
           data: JSON.stringify({ content: String(content).slice(0, 2000) }),
           onload(res) {
-
             if (res.status === 200 || res.status === 204) resolve();
             else reject(new Error(`HTTP ${res.status}: ${res.responseText}`));
           },
@@ -18595,7 +17894,6 @@
     }
 
     function _wormholeOrFallback(channelUrl) {
-
       if (_wormholeInstance?.navigateToChannel) {
         _wormholeInstance.navigateToChannel(channelUrl);
         return;
@@ -18752,7 +18050,6 @@
               await testWebhook(wh.url);
               testBtn.textContent = "✅";
               _showToast(t("wh_test_ok"));
-
               _fetchWebhookMeta(wh.url).then((meta) => _applyMeta(wh.id, meta)).catch(e => DEBUG && console.warn("[Webhook] meta fetch failed:", e));
             } catch (e) {
               DEBUG && console.error("[Webhook] test failed:", e);
@@ -18920,7 +18217,6 @@
       clearTimeout(_btnDebounceTimer);
       _btnDebounceTimer = setTimeout(() => {
         injectButton();
-
         const trailing = document.querySelector('div[class*="trailing_"]');
         if (trailing && trailing !== _btnObserverTarget) {
           _btnObserverTarget = trailing;
@@ -18938,7 +18234,6 @@
     } else {
       _btnObserver.observe(document.body, { childList: true, subtree: true });
     }
-
     CleanupRegistry.add(() => _btnObserver.disconnect());
     ModuleCleanupRegistry.add("mod_webhook", () => {
       _btnObserver.disconnect();
@@ -19019,7 +18314,6 @@
 
     const loadDefault = (key) => {
       const val = localStorage.getItem(STORAGE_PREFIX + key);
-
       return val === null ? false : val === "true";
     };
     const saveDefault = (key, val) => {
@@ -19116,7 +18410,6 @@
         document.removeEventListener("auxclick", antiHijackHandler, true);
       }
     }
-
     toggleAntiHijack(State.antiHijack);
 
     const _wormholeVisibilityHandler = () => {
@@ -19126,7 +18419,6 @@
       );
     };
     document.addEventListener("visibilitychange", _wormholeVisibilityHandler);
-
     const _moduleEVisibilityCleanup = () => {
       document.removeEventListener("visibilitychange", _wormholeVisibilityHandler);
     };
@@ -19136,7 +18428,6 @@
 
     const concealHandler = (() => {
       const REPLACE_PREFIX = "_";
-
       const _origFileNameDesc = Object.getOwnPropertyDescriptor(
         File.prototype,
         "name",
@@ -19277,7 +18568,6 @@
         if (pressTimer) clearTimeout(pressTimer);
 
         if (!isLongPress) {
-
           State[type] = !State[type];
           if (type === "antiHijack") toggleAntiHijack(State[type]);
 
@@ -19329,7 +18619,6 @@
 
     let _headerModDebounce = null;
     let _headerObsTarget = null;
-
     const observer = new MutationObserver(() => {
       if (document.hidden) return;
       clearTimeout(_headerModDebounce);
@@ -19350,7 +18639,6 @@
           observer.observe(document.body, { childList: true });
           DEBUG && console.log("[HeaderMods] 收斂：找到 header 容器，切換至局部監聽", container);
         } else if (!container && _headerObsTarget) {
-
           _headerObsTarget = null;
           observer.disconnect();
           observer.observe(document.body, { childList: true, subtree: true });
@@ -19389,19 +18677,14 @@
       this.activeDropdown = null;
       this.dropdownCloseTimer = null;
       this.focusMode = this.getFocusMode();
-
       this._cachedToken = null;
       this._tokenWatcher = null;
-
       this._monitorTimer = null;
       this._monitorBadgeMap = new Map();
       this._monitorVisHandler = null;
-
       this._monitorIdleCounts = new Map();
       this._monitorLastPolledAt = new Map();
-
       this._sendPanels = new Map();
-
       this._sendQueueTail = Promise.resolve();
       this._sendQueueLength = 0;
     }
@@ -19430,7 +18713,6 @@
         } else if (pos === "topleft") {
           this._injectTopLeftDock();
         } else {
-
           this._injectTitlebarDock();
         }
       }, 1000);
@@ -19459,7 +18741,6 @@
       );
       if (ok) {
         try {
-
           const container = document.querySelector(".my-wormhole-container");
           if (container) {
             container.style.opacity = "0.5";
@@ -19470,7 +18751,6 @@
 
           if (typeof GM_setValue !== "undefined") {
             GM_setValue(this.STORAGE_KEY, emptyData);
-
             if (typeof GM_deleteValue !== "undefined") {
               GM_deleteValue("discord_wormholes_v1");
             }
@@ -19483,7 +18763,6 @@
           setTimeout(() => window.location.reload(), 1000);
         } catch (error) {
           console.error("[Wormhole] Reset failed:", error);
-
           dmtShowToast(
             tOr("wm_reset_fail", "❌ Reset failed — check console (F12) for details."),
             { duration: 4000 }
@@ -19493,9 +18772,7 @@
     }
 
     setupGlobalListeners() {
-
       this._onDocClick = (e) => {
-
         if (
           !e.target.closest(".my-wormhole-dropdown") &&
           !e.target.closest(".my-wormhole-group-chip")
@@ -19608,7 +18885,6 @@
       focusBtn.innerHTML = this.focusMode
         ? this.ICONS.focusOn
         : this.ICONS.focusOff;
-
       focusBtn.removeAttribute("title");
 
       focusBtn.classList.add("my-wormhole-focus-btn-collapsed");
@@ -19619,7 +18895,6 @@
         focusBtn.classList.remove("my-wormhole-focus-btn-collapsed");
       };
       const _collapseFocusBtn = () => {
-
         clearTimeout(_focusRevealTimer);
         _focusRevealTimer = setTimeout(() => {
           focusBtn.classList.add("my-wormhole-focus-btn-collapsed");
@@ -19681,7 +18956,6 @@
             `;
             document.head.appendChild(s);
           }
-
           const rect = focusBtn.getBoundingClientRect();
           const tw = 210;
           let left = rect.left;
@@ -19702,7 +18976,6 @@
     }
 
     injectWormholeDisplay(titleContainer) {
-
       if (!this._isValidChannelHeader(titleContainer)) {
         console.warn(
           "[Wormhole] Rejected invalid inject target:",
@@ -19765,7 +19038,6 @@
       const index = parseInt(choice);
 
       if (choice === "") {
-
         const newGroupName = await dmtPrompt(this.t("wm_group_prompt"));
         if (newGroupName) {
           const newGroup = {
@@ -19777,16 +19049,12 @@
           targetGroup = newGroup;
           targetList = newGroup.wormholes;
         } else {
-
         }
       } else if (!isNaN(index)) {
-
         if (index === 0) {
-
           targetGroup = null;
           targetList = data.wormholes;
         } else if (index > 0 && index <= data.groups.length) {
-
           targetGroup = data.groups[index - 1];
           targetList = targetGroup.wormholes;
         } else {
@@ -19822,7 +19090,6 @@
 
       if (this.saveData(data)) {
         this.showToast(this.t("wm_created"));
-
         const success = this.refreshDisplay();
         if (!success) {
           dmtConfirm(this.t("wm_refresh_confirm")).then((ok) => { if (ok) window.location.reload(); });
@@ -19880,7 +19147,6 @@
 
     renderWormholes(container) {
       if (!container) return;
-
       document.querySelectorAll(".wh-chat-btn").forEach(btn => btn.remove());
       container.innerHTML = "";
       const data = this.getData();
@@ -19892,7 +19158,6 @@
 
       const vipList = [];
       data.vipWormholes.forEach((vipId) => {
-
         const result = this.findWormhole(vipId, data);
         if (result) {
           const groupName = result.group
@@ -19919,7 +19184,6 @@
 
       data.wormholes.forEach((w) => {
         const chip = this.createWormholeChip({ ...w, isVIP: false });
-
         if (data.vipWormholes.includes(w.id)) {
           chip.classList.add("vip-dimmed");
         }
@@ -19949,7 +19213,6 @@
     }
 
     _bindNavbarRow2(container, row2) {
-
       row2.style.position = "fixed";
       row2.style.zIndex = "2147483640";
       row2.style.display = "flex";
@@ -19970,7 +19233,6 @@
       };
 
       const onContainerLeave = (e) => {
-
         if (e.relatedTarget && row2.contains(e.relatedTarget)) return;
         hide();
       };
@@ -19987,9 +19249,7 @@
 
       hide();
     }
-
     _bindTooltips(container) {
-
       let tip = document.getElementById("wh-body-tooltip");
       if (!tip) {
         tip = document.createElement("div");
@@ -20028,13 +19288,11 @@
         chip.addEventListener("mouseenter", (e) => {
           tip.textContent = name;
           tip.style.color = isVip ? "#ffd700" : "#e3e5e8";
-
           const rect = chip.getBoundingClientRect();
           const x = rect.left + rect.width / 2;
           tip.style.left = "0px";
           tip.style.top = "0px";
           tip.style.opacity = "1";
-
           requestAnimationFrame(() => {
             const tw = tip.offsetWidth;
             const th = tip.offsetHeight;
@@ -20200,7 +19458,6 @@
           reason = "legacy position (" + (id || "unknown host") + ")";
         }
         if (limit != null) {
-
           const cs = getComputedStyle(container);
           limit -= [
             "marginLeft", "marginRight", "paddingLeft", "paddingRight",
@@ -20215,7 +19472,6 @@
         limit = null;
         reason = "measure error: " + (e && e.message);
       }
-
       if (limit == null && reason && reason.indexOf("legacy position") !== 0) {
         this._balanceWarned = this._balanceWarned || new Set();
         if (!this._balanceWarned.has(reason)) {
@@ -20242,7 +19498,6 @@
 
       container.classList.add("wh-measuring");
       try {
-
         while (row2.firstChild) {
           row1.appendChild(row2.firstChild);
         }
@@ -20252,7 +19507,6 @@
         if (info.limit == null) {
           keep = Math.min(keep, this._whRow1FallbackMax);
         } else {
-
           const gap = parseFloat(getComputedStyle(row1).columnGap) || 0;
           const maxW = info.limit - 4;
           let used = 0;
@@ -20269,7 +19523,6 @@
             keep = i + 1;
           }
         }
-
         chips.slice(keep).forEach((chip) => row2.appendChild(chip));
         container._whBalanceKey = key;
       } finally {
@@ -20371,7 +19624,6 @@
         chatBtn.classList.add("visible");
       });
       chip.addEventListener("mouseleave", (e) => {
-
         if (e.relatedTarget === chatBtn || chatBtn.contains(e.relatedTarget)) return;
         chatBtn.classList.remove("visible");
       });
@@ -20452,7 +19704,6 @@
         if (mouseDownPos && pressTimer) {
           const deltaX = Math.abs(e.clientX - mouseDownPos.x);
           const deltaY = Math.abs(e.clientY - mouseDownPos.y);
-
           if (deltaX > 5 || deltaY > 5) {
             cancelPress();
           }
@@ -20463,7 +19714,6 @@
       chip.addEventListener("mouseleave", cancelPress);
 
       chip.addEventListener("click", (e) => {
-
         if (isDraggingNow) {
           e.preventDefault();
           e.stopPropagation();
@@ -20486,7 +19736,6 @@
         }
 
         this.navigateToChannel(wormhole.url);
-
         this._clearWormholeBadge(wormhole.id);
       });
 
@@ -20572,7 +19821,6 @@
       });
 
       chip.addEventListener("dragleave", (e) => {
-
         const rect = chip.getBoundingClientRect();
         const x = e.clientX;
         const y = e.clientY;
@@ -20619,7 +19867,6 @@
           }
 
           DEBUG && console.log("[Drag] Swapping:", draggedId, "↔", targetId);
-
           this.swapWormholes(draggedId, targetId, targetType);
         } catch (err) {
           console.error("[Drag] Failed to parse data:", err);
@@ -20643,7 +19890,6 @@
         );
 
       if (listType === "vip") {
-
         const dIdx = data.vipWormholes.findIndex(
           (id) => parseInt(id) === draggedId,
         );
@@ -20657,7 +19903,6 @@
           ];
         }
       } else {
-
         const dIdx = data.wormholes.findIndex(
           (w) => parseInt(w.id) === draggedId,
         );
@@ -20671,7 +19916,6 @@
             data.wormholes[dIdx],
           ];
         } else {
-
           data.groups.forEach((group) => {
             const gdIdx = group.wormholes.findIndex(
               (w) => parseInt(w.id) === draggedId,
@@ -20709,7 +19953,6 @@
         group.wormholes.forEach((wormhole) => {
           const isPinned = data.vipWormholes.includes(wormhole.id);
           const item = document.createElement("div");
-
           item.className = isPinned ? "dropdown-item disabled vip-dimmed" : "dropdown-item disabled";
 
           const iconHtml = wormhole.icon
@@ -20833,7 +20076,6 @@
     }
 
     createWormholeContextMenu(wormhole, triggerElement) {
-
       const dropdown =
         document.querySelector(".my-popover-menu:not(.floating)") ||
         this.createDropdownElement();
@@ -20846,7 +20088,6 @@
       const addItem = (label, icon, onClick, isDanger = false) => {
         const item = document.createElement("div");
         item.className = "my-menu-item";
-
         item.textContent = label;
         if (isDanger) item.style.color = "#ed4245";
         item.onclick = (e) => {
@@ -20880,7 +20121,6 @@
     }
 
     createGroupContextMenu(group, triggerElement) {
-
       const dropdown =
         document.querySelector(".my-popover-menu:not(.floating)") ||
         this.createDropdownElement();
@@ -20935,7 +20175,6 @@
 
     getDockPosition() {
       const raw = localStorage.getItem("wh_dock_position") || "navbar";
-
       if (raw === "header") return "titlebar";
       return raw;
     }
@@ -20962,7 +20201,6 @@
       } else if (pos === "topleft") {
         this._injectTopLeftDock();
       } else {
-
         this._injectNavbarDock();
       }
     }
@@ -20992,7 +20230,6 @@
         reposition();
         this._navbarDockReposition = reposition;
         window.addEventListener("resize", reposition);
-
         this._navbarRafPending = false;
         this._navbarDockRepositionThrottled = () => {
           if (this._navbarRafPending) return;
@@ -21038,7 +20275,6 @@
 
       const titleSection = document.querySelector('section[class*="title_"]');
       if (!titleSection) {
-
         if (retryCount < 5) {
           setTimeout(() => this._injectTitlebarDock(retryCount + 1), 200);
         }
@@ -21056,7 +20292,6 @@
     }
 
     _ensureTitlebarDockPlacement(dock) {
-
       const cached = this._whTitleSection;
       if (
         cached &&
@@ -21071,13 +20306,11 @@
       if (!titleSection || !titleSection.parentNode) return;
       this._whTitleSection = titleSection;
       const sameParent = dock.parentNode === titleSection.parentNode;
-
       if (sameParent && (titleSection.compareDocumentPosition(dock) & 4)) return;
       titleSection.parentNode.insertBefore(dock, titleSection.nextSibling);
     }
 
     _injectInputDock() {
-
       const SELECTORS = [
         'div[class*="scrollableContainer_"]',
         'form[class*="form_"]',
@@ -21091,7 +20324,6 @@
       }
 
       if (!anchorEl) {
-
         console.warn(
           "[WH Dock] Could not find chat input area, will retry on next DOM change",
         );
@@ -21118,7 +20350,6 @@
     }
 
     openSettingsMenu(anchorEl) {
-
       const existing = document.getElementById("wh-settings-menu");
       if (existing) {
         existing.remove();
@@ -21557,17 +20788,14 @@ unsafeWindow.fetch = function(...args) {
             ? this.t("wm_api_enabled_toast")
             : this.t("wm_api_disabled_toast"),
         );
-
         if (panelApiMode && !this._cachedToken) {
           this._startTokenInterceptor((token) => {
             this._cachedToken = token;
             DEBUG && console.log("[WH API] Token pre-fetched after mode switch ✅");
           });
         } else if (!panelApiMode) {
-
           this._stopTokenInterceptor();
           this._cachedToken = null;
-
           this.stopMonitor();
         }
         closePanel();
@@ -21606,7 +20834,6 @@ unsafeWindow.fetch = function(...args) {
 
       monitorInterval.addEventListener("change", () => {
         this.setMonitorInterval(parseInt(monitorInterval.value, 10));
-
         if (this.getMonitorEnabled() && this._cachedToken) {
           this.stopMonitor();
           this.startMonitor();
@@ -21615,7 +20842,6 @@ unsafeWindow.fetch = function(...args) {
 
       monitorBadge.addEventListener("change", () => {
         this.setMonitorBadgeStyle(monitorBadge.value);
-
         this._restoreBadges();
       });
 
@@ -21640,7 +20866,6 @@ unsafeWindow.fetch = function(...args) {
         if (stopped) return;
         if (!token || token === "undefined" || token.startsWith("Bot ")) return;
         stopped = true;
-
         uw.XMLHttpRequest.prototype.setRequestHeader = origXhrSetHeader;
         uw.fetch = origFetch;
         self._tokenWatcher = null;
@@ -21675,7 +20900,6 @@ unsafeWindow.fetch = function(...args) {
           const headers = args[1]?.headers;
           if (url.includes("discord.com/api") && headers) {
             let token = null;
-
             if (typeof headers.get === "function") {
               token =
                 headers.get("Authorization") || headers.get("authorization");
@@ -21721,7 +20945,6 @@ unsafeWindow.fetch = function(...args) {
       const all = GMStore.get("wh_send_panel_layouts", {}, true) || {};
       all[wormholeId] = { ...this._getSendPanelLayout(wormholeId), ...patch };
       GMStore.set("wh_send_panel_layouts", all, true);
-
       if (patch.width && patch.height) {
         GMStore.set("wh_send_panel_last_size", { width: patch.width, height: patch.height }, true);
       }
@@ -21745,7 +20968,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     openSendMessageOverlay(wormhole) {
-
       const _existingPanel = this._sendPanels.get(wormhole.id);
       if (_existingPanel && _existingPanel.isConnected) {
         dmtGetPortal().appendChild(_existingPanel);
@@ -21758,7 +20980,6 @@ unsafeWindow.fetch = function(...args) {
       const panel = document.createElement("div");
       panel.id = "wh-send-panel";
       this._sendPanels.set(wormhole.id, panel);
-
       const WH_SEND_PANEL_SOFT_LIMIT = 15;
       if (this._sendPanels.size === WH_SEND_PANEL_SOFT_LIMIT) {
         this.showToast(
@@ -21782,7 +21003,6 @@ unsafeWindow.fetch = function(...args) {
         this._startTokenInterceptor((token) => {
           tokenDetected = true;
           this._cachedToken = token;
-
           const warn = panel.querySelector("#wh-send-token-warn");
           if (warn) {
             warn.style.transition = "opacity 0.4s";
@@ -21790,7 +21010,6 @@ unsafeWindow.fetch = function(...args) {
             setTimeout(() => warn.remove(), 400);
           }
         });
-
         setTimeout(() => {
           if (tokenDetected) return;
           const warn = panel.querySelector("#wh-send-token-warn");
@@ -21802,7 +21021,6 @@ unsafeWindow.fetch = function(...args) {
       }
 
       panel.className = isApiMode ? "mode-api" : "mode-nav";
-
       const _whOptCollapsed = GMStore.get("wh_send_options_collapsed", "false") === "true";
       panel.innerHTML = `
           <div id="wh-send-header">
@@ -21982,13 +21200,11 @@ unsafeWindow.fetch = function(...args) {
         panel.style.height = _whSavedLayout.height;
         _whClampIntoView();
       } else {
-
         const _whLastSize = this._getSendPanelLastSize();
         const _whW = Math.min(_whLastSize ? (parseFloat(_whLastSize.width)  || 640) : 640, window.innerWidth  * 0.94);
         const _whH = Math.min(_whLastSize ? (parseFloat(_whLastSize.height) || 460) : 460, window.innerHeight * 0.85);
         panel.style.width  = _whW + "px";
         panel.style.height = _whH + "px";
-
         const _whCascadeIdx = Math.max(0, this._sendPanels.size - 1);
         const _whStep     = 32;
         const _whBaseLeft = Math.max(20, Math.round((window.innerWidth  - _whW) / 2) - 160);
@@ -21997,7 +21213,6 @@ unsafeWindow.fetch = function(...args) {
           Math.floor((window.innerWidth  - _whW - _whBaseLeft) / _whStep),
           Math.floor((window.innerHeight - _whH - _whBaseTop)  / _whStep),
         ));
-
         const _whLap       = Math.floor(_whCascadeIdx / _whMaxSteps);
         const _whWrapped   = _whCascadeIdx % _whMaxSteps;
         const _whLapOffset = 18;
@@ -22017,7 +21232,6 @@ unsafeWindow.fetch = function(...args) {
         whDragging = true;
         whDox = e.clientX - panel.getBoundingClientRect().left;
         whDoy = e.clientY - panel.getBoundingClientRect().top;
-
         whDragStartLeft = parseFloat(panel.style.left) || 0;
         whDragStartTop  = parseFloat(panel.style.top)  || 0;
         e.preventDefault();
@@ -22032,7 +21246,6 @@ unsafeWindow.fetch = function(...args) {
       document.addEventListener("mouseup", () => {
         if (!whDragging) return;
         whDragging = false;
-
         const _whMovedLeft = parseFloat(panel.style.left) || 0;
         const _whMovedTop  = parseFloat(panel.style.top)  || 0;
         if (_whMovedLeft === whDragStartLeft && _whMovedTop === whDragStartTop) return;
@@ -22043,7 +21256,6 @@ unsafeWindow.fetch = function(...args) {
       }, dragSig);
 
       let whResizeObserver = null, whResizeTimer = null;
-
       let whResizeSkipFirst = true;
       if (typeof ResizeObserver !== "undefined") {
         whResizeObserver = new ResizeObserver(() => {
@@ -22067,9 +21279,7 @@ unsafeWindow.fetch = function(...args) {
       const submitBtn  = panel.querySelector("#wh-send-submit-btn");
 
       const MAX_FIELDS = 5;
-
       const POST_COOL_MAP = { 1: 0, 2: 0, 3: 5000, 4: 5000, 5: 8000 };
-
       const SEND_JITTER_MIN = 300;
       const SEND_JITTER_MAX = 600;
 
@@ -22104,9 +21314,7 @@ unsafeWindow.fetch = function(...args) {
         delBtn.style.display = n <= 2 ? "none" : "";
         delBtn.addEventListener("click", () => {
           row.remove();
-
           fieldsEl.querySelectorAll(".wh-field-num").forEach((el, i) => { el.textContent = i + 1; });
-
           const rows = fieldsEl.querySelectorAll(".wh-field-row");
           rows.forEach((r, i) => {
             const btn = r.querySelector(".wh-field-del");
@@ -22120,7 +21328,6 @@ unsafeWindow.fetch = function(...args) {
         fmtBar.className = "wh-fmt-bar";
 
         const FMT_BTNS = [
-
           [
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.52-.86-2.82-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z"/></svg>',
             "Bold  **text**", "**", "**", "bold text", false, false,
@@ -22139,7 +21346,6 @@ unsafeWindow.fetch = function(...args) {
           ],
           [
             '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M12 8v8" opacity=".5"/><line x1="7" y1="12" x2="17" y2="12"/></svg>',
-
             "Spoiler  ||text ||", "||", " ||", "spoiler text", false, false,
           ],
           ["separator", "", "", "", "", false, false],
@@ -22176,7 +21382,6 @@ unsafeWindow.fetch = function(...args) {
           btn.innerHTML = svgOrLabel;
 
           btn.addEventListener("mousedown", e => {
-
             e.preventDefault();
           });
           btn.addEventListener("click", () => {
@@ -22189,15 +21394,12 @@ unsafeWindow.fetch = function(...args) {
             let newVal, newStart, newEnd;
 
             if (isInsertOnly) {
-
               newVal   = val.slice(0, start) + open + val.slice(end);
               newStart = newEnd = start + open.length;
             } else if (isLinePrefix) {
-
               const before = val.slice(0, start);
               const after  = val.slice(end);
               const lines  = (sel || "\n").split("\n");
-
               const allPrefixed = lines.every(l => l.startsWith(open.trimEnd()));
               const toggled = allPrefixed
                 ? lines.map(l => l.slice(open.trimEnd().length + (l[open.trimEnd().length] === " " ? 1 : 0)))
@@ -22207,12 +21409,10 @@ unsafeWindow.fetch = function(...args) {
               newStart = start;
               newEnd   = start + replaced.length;
             } else if (sel.length > 0) {
-
               newVal   = val.slice(0, start) + open + sel + close + val.slice(end);
               newStart = start + open.length;
               newEnd   = start + open.length + sel.length;
             } else {
-
               newVal   = val.slice(0, start) + open + phText + close + val.slice(start);
               newStart = start + open.length;
               newEnd   = start + open.length + phText.length;
@@ -22220,7 +21420,6 @@ unsafeWindow.fetch = function(...args) {
 
             ta.value = newVal;
             ta.setSelectionRange(newStart, newEnd);
-
             ta.dispatchEvent(new Event("input", { bubbles: true }));
           });
 
@@ -22254,7 +21453,6 @@ unsafeWindow.fetch = function(...args) {
       addFieldBtn.addEventListener("click", () => {
         if (getFieldCount() >= MAX_FIELDS) return;
         addField.call(this, "", true);
-
         fieldsEl.querySelectorAll(".wh-field-del").forEach(b => { b.style.display = ""; });
       });
 
@@ -22262,7 +21460,6 @@ unsafeWindow.fetch = function(...args) {
         status.textContent = msg;
         status.className = cls;
       };
-
       let whManuallyClosed = false;
       const closeOverlay = (instant = false) => {
         whManuallyClosed = true;
@@ -22273,7 +21470,6 @@ unsafeWindow.fetch = function(...args) {
         if (instant) { panel.remove(); return; }
         panel.classList.add("wh-leaving");
         panel.addEventListener("animationend", () => { panel.remove(); }, { once: true });
-
         setTimeout(() => { if (panel.isConnected) panel.remove(); }, 160);
       };
       const lock = (on) => {
@@ -22291,7 +21487,6 @@ unsafeWindow.fetch = function(...args) {
           isApiMode = !isApiMode;
           this.setApiMode(isApiMode);
           toggleBtn.className = isApiMode ? "is-api" : "is-nav";
-
           toggleBtn.innerHTML = isApiMode
             ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> ${this.t("wm_send_mode_api")}`
             : `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 8 12 12 14 14"/></svg> ${this.t("wm_send_mode_nav")}`;
@@ -22304,7 +21499,6 @@ unsafeWindow.fetch = function(...args) {
 
       const preview = panel.querySelector("#wh-send-paste-preview");
       let pendingFiles = [];
-
       let myPill = null;
       const addThumb = (file) => {
         const idx = pendingFiles.length;
@@ -22364,7 +21558,6 @@ unsafeWindow.fetch = function(...args) {
       };
 
       submitBtn.onclick = async () => {
-
         const texts = [...fieldsEl.querySelectorAll(".wh-field-textarea")]
           .map(ta => ta.value.trim())
           .filter(Boolean);
@@ -22379,7 +21572,6 @@ unsafeWindow.fetch = function(...args) {
         lock(true);
         const self = this;
         try {
-
           if (this.getApiMode() && !this._cachedToken && this._tokenWatcher) {
             setStatus(this.t("wm_send_waiting_token"));
             await new Promise((resolve) => {
@@ -22409,7 +21601,6 @@ unsafeWindow.fetch = function(...args) {
           let setPill = () => {};
           let dismissPill = () => {};
           if (willToast) {
-
             if (myPill) { myPill.remove(); myPill = null; }
             pill = document.createElement("div");
             const _pillLeft = Math.min(Math.max(_whAnchor.left + _whAnchor.width / 2, 90), window.innerWidth  - 90);
@@ -22488,7 +21679,6 @@ unsafeWindow.fetch = function(...args) {
                 if (pill) { pill.style.cursor = "default"; pill.onclick = null; }
                 setPill(useApi ? self.t("wm_api_send_fail") : self.t("wm_send_fail"), "err");
                 dismissPill(3500);
-
                 setStatus(self.t(useApi ? "wm_api_send_fail" : "wm_send_fail"), "err");
                 if (!willAutoClose) lock(false);
                 return false;
@@ -22505,7 +21695,6 @@ unsafeWindow.fetch = function(...args) {
 
           const finishUp = () => {
             if (!willAutoClose && panel.isConnected) { resetFieldsForNextMessage(); lock(false); }
-
             if (willGoto && !whManuallyClosed) self.navigateToChannel(wormhole.url);
           };
 
@@ -22519,7 +21708,6 @@ unsafeWindow.fetch = function(...args) {
               remaining--;
               if (remaining <= 0) {
                 clearInterval(coolTick);
-
                 setPill(self.t("wm_send_toast_title").replace("#{name}", escHtml(wormhole.name)), "ok");
                 dismissPill(3000);
                 finishUp();
@@ -22528,7 +21716,6 @@ unsafeWindow.fetch = function(...args) {
               }
             }, 1000);
           } else {
-
             setPill(self.t("wm_send_toast_title").replace("#{name}", escHtml(wormhole.name)), "ok");
             dismissPill(3000);
             finishUp();
@@ -22631,7 +21818,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async _sendViaApi(wormhole, text, setStatus, files = []) {
-
       let channelId = null;
       try {
         const pathname = new URL(wormhole.url).pathname;
@@ -22658,7 +21844,6 @@ unsafeWindow.fetch = function(...args) {
 
       const buildRequest = async () => {
         if (!hasFiles) {
-
           return {
             headers: {
               "Content-Type": "application/json",
@@ -22697,7 +21882,6 @@ unsafeWindow.fetch = function(...args) {
         return {
           headers: {
             Authorization: this._cachedToken,
-
           },
           data: formData,
         };
@@ -22765,7 +21949,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async _sendViaWormhole(wormhole, text, setStatus, files = []) {
-
       if (files.length > 0) {
         return this._sendImagesViaA(wormhole, files, text, setStatus);
       }
@@ -22915,7 +22098,6 @@ unsafeWindow.fetch = function(...args) {
 
     _positionMenu(menu, triggerEl) {
       const gap = 8;
-
       menu.style.position = "fixed";
       menu.style.top = "-9999px";
       menu.style.left = "-9999px";
@@ -22948,7 +22130,6 @@ unsafeWindow.fetch = function(...args) {
         "mouseover",
         (e) => {
           const t = e.target;
-
           if (!t || typeof t.closest !== "function") return;
           const btn = this._whRefreshBtn;
           if (btn && (t === btn || btn.contains(t))) return;
@@ -22975,7 +22156,6 @@ unsafeWindow.fetch = function(...args) {
       btn.className = "wh-refresh-btn";
       btn.type = "button";
       btn.title = tOr("wm_refresh_icon_btn", "Refresh icon");
-
       const NS = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(NS, "svg");
       svg.setAttribute("viewBox", "0 0 24 24");
@@ -23005,7 +22185,6 @@ unsafeWindow.fetch = function(...args) {
     _showRefreshBtnFor(chip) {
       const id = chip.dataset ? chip.dataset.wormholeId : "";
       const url = chip.dataset ? chip.dataset.wormholeUrl : "";
-
       if (!id || !/\/channels\/\d+\//.test(url || "")) {
         this._hideRefreshBtn();
         return;
@@ -23016,7 +22195,6 @@ unsafeWindow.fetch = function(...args) {
         return;
       }
       const btn = this._ensureRefreshBtn();
-
       btn.style.left = Math.round(r.right - 12) + "px";
       btn.style.top = Math.round(r.bottom - 12) + "px";
       this._whRefreshTargetId = id;
@@ -23040,7 +22218,6 @@ unsafeWindow.fetch = function(...args) {
       document.querySelectorAll('img[src*="/icons/' + guildId + '/"]').forEach((el) => {
         if (!el.closest(OWN)) add(el.getAttribute("src"));
       });
-
       document.querySelectorAll('[style*="/icons/' + guildId + '/"]').forEach((el) => {
         if (!el.closest(OWN)) add(el.getAttribute("style"));
       });
@@ -23068,9 +22245,7 @@ unsafeWindow.fetch = function(...args) {
 
     async _whProbeIconUrl(guildId, hash) {
       const candidates = [
-
         `https://cdn.discordapp.com/icons/${guildId}/${hash}.webp?size=128&quality=lossless`,
-
         `https://cdn.discordapp.com/icons/${guildId}/${hash}.png?size=128`,
       ];
       for (const u of candidates) {
@@ -23080,12 +22255,10 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async _whResolveGuildIcon(guildId) {
-
       for (const hash of this._whScanGuildIconHashes(guildId)) {
         const url = await this._whProbeIconUrl(guildId, hash);
         if (url) return { status: "ok", url };
       }
-
       if (!(this.getApiMode() && this._cachedToken)) {
         return { status: "unavailable", reason: "not found on page; API Mode off or token missing" };
       }
@@ -23120,7 +22293,6 @@ unsafeWindow.fetch = function(...args) {
 
     async refreshWormholeIcon(wormholeId) {
       if (this._whRefreshBusy) return;
-
       const findTarget = (data) => {
         const hit =
           this.findWormhole(Number(wormholeId), data) ||
@@ -23274,7 +22446,6 @@ unsafeWindow.fetch = function(...args) {
       if (target) {
         data.wormholes.push(...target.wormholes);
         data.groups = data.groups.filter((g) => g.id !== group.id);
-
         if (data.groupIcons && data.groupIcons[group.id]) {
           delete data.groupIcons[group.id];
         }
@@ -23284,7 +22455,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     openGroupIconPicker(group) {
-
       const EMOJI_TYPE = "emoji";
       const collections = this.getEmojiCollections(EMOJI_TYPE);
       const collectionNames = Object.keys(collections);
@@ -23377,7 +22547,6 @@ unsafeWindow.fetch = function(...args) {
         emojis.forEach((url) => {
           const item = document.createElement("div");
           item.className = "picker-emoji-item";
-
           const img = document.createElement("img");
           img.alt = "emoji";
           if (typeof url === "string" && /^https?:\/\//i.test(url)) {
@@ -23432,14 +22601,12 @@ unsafeWindow.fetch = function(...args) {
 
     getCurrentServerIcon() {
       try {
-
         const selectedServer = document.querySelector(
           '[class*="wrapper"][aria-selected="true"]',
         );
         if (selectedServer) {
           const iconImg = selectedServer.querySelector('img[class*="icon"]');
           if (iconImg && iconImg.src) {
-
             return iconImg.src.replace(/size=\d+/, "size=128");
           }
         }
@@ -23484,7 +22651,6 @@ unsafeWindow.fetch = function(...args) {
       let depth = 100;
 
       while (current && depth-- > 0) {
-
         if (current.memoizedProps) {
           const props = current.memoizedProps;
           if (props.guild && props.guild.id === guildId) {
@@ -23636,7 +22802,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     applyFocusMode(enabled, containerEl = null) {
-
       const container =
         containerEl || document.querySelector(".my-wormhole-container");
 
@@ -23684,8 +22849,7 @@ unsafeWindow.fetch = function(...args) {
     }
 
     showToast(msg, emoji = "✅") {
-      if (typeof showEmojiToast === "function") showEmojiToast(msg);
-      else dmtShowToast(emoji + " " + msg, { duration: 2500 });
+      dmtShowToast(emoji + " " + msg, { duration: 2500 });
     }
 
     _showSendToast(wormhole) {
@@ -23710,7 +22874,6 @@ unsafeWindow.fetch = function(...args) {
       const hintStyle = `font-size:11px; color:#72767d; margin-top:3px;`;
 
       document.body.appendChild(toast);
-
       requestAnimationFrame(() => {
         toast.style.opacity = "1";
         toast.style.transform = "translateX(-50%) translateY(0)";
@@ -23731,7 +22894,6 @@ unsafeWindow.fetch = function(...args) {
       toast.addEventListener("click", () => dismiss(true));
 
       const timer = setTimeout(() => dismiss(false), 3000);
-
       toast.addEventListener("click", () => clearTimeout(timer), {
         once: true,
       });
@@ -23868,7 +23030,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     _removeStrayContainers() {
-
       if (!this._strayCheckNeeded) return;
       this._strayCheckNeeded = false;
       const dockPos = this.getDockPosition();
@@ -23909,7 +23070,6 @@ unsafeWindow.fetch = function(...args) {
           c.remove();
           return;
         }
-
         if (parent.id === "wh-titlebar-dock") return;
         if (this._isValidChannelHeader(parent)) return;
         DEBUG &&
@@ -23941,10 +23101,8 @@ unsafeWindow.fetch = function(...args) {
       const jitter = baseMs * 0.2;
       return baseMs + (Math.random() * jitter * 2 - jitter);
     }
-
     _getBackoffMultiplier(whId) {
       const idleCount = this._monitorIdleCounts.get(whId) || 0;
-
       return Math.min(1.5, 1 + Math.floor(idleCount / 3) * 0.1);
     }
 
@@ -23968,7 +23126,6 @@ unsafeWindow.fetch = function(...args) {
       if (!this._monitorVisHandler) {
         this._monitorVisHandler = () => {
           if (document.hidden || !this._monitorTimer) return;
-
           const delay = Math.random() * 3000;
           setTimeout(() => {
             if (!document.hidden && this._monitorTimer) this._pollAllWormholes();
@@ -23980,7 +23137,6 @@ unsafeWindow.fetch = function(...args) {
 
     stopMonitor() {
       if (this._monitorTimer) {
-
         clearTimeout(this._monitorTimer);
         this._monitorTimer = null;
         DEBUG && console.log("[WH Monitor] Stopped.");
@@ -23992,7 +23148,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async _pollAllWormholes() {
-
       try {
         await this._pollAllWormholesInner();
       } catch (err) {
@@ -24006,11 +23161,9 @@ unsafeWindow.fetch = function(...args) {
       if (!wormholes.length) return;
 
       const baseMs = this.getMonitorInterval() * 1000;
-
       const nowTs = Date.now();
 
       for (const wh of wormholes) {
-
         const lastPolled = this._monitorLastPolledAt.get(wh.id) || 0;
         const backoff = this._getBackoffMultiplier(wh.id);
         if (nowTs - lastPolled < baseMs * backoff) continue;
@@ -24041,19 +23194,14 @@ unsafeWindow.fetch = function(...args) {
           const knownId = sessionStorage.getItem(sessionKey);
 
           if (!knownId) {
-
             sessionStorage.setItem(sessionKey, latestId);
           } else if (latestId !== knownId && BigInt(latestId) > BigInt(knownId)) {
-
             const current = this._monitorBadgeMap.get(wh.id) || 0;
             this._monitorBadgeMap.set(wh.id, current + 1);
             this._setWormholeBadge(wh.id);
-
             sessionStorage.setItem(sessionKey, latestId);
-
             this._monitorIdleCounts.set(wh.id, 0);
           } else {
-
             const idle = this._monitorIdleCounts.get(wh.id) || 0;
             this._monitorIdleCounts.set(wh.id, idle + 1);
           }
@@ -24072,7 +23220,6 @@ unsafeWindow.fetch = function(...args) {
       const style = this.getMonitorBadgeStyle();
       const chips = document.querySelectorAll(`[data-wormhole-id="${wormholeId}"]`);
       chips.forEach(chip => {
-
         const cs = getComputedStyle(chip);
         if (cs.position === "static") chip.style.position = "relative";
 
@@ -24092,7 +23239,6 @@ unsafeWindow.fetch = function(...args) {
 
     _clearWormholeBadge(wormholeId) {
       this._monitorBadgeMap.delete(wormholeId);
-
       document.querySelectorAll(`[data-wormhole-id="${wormholeId}"] .wh-monitor-badge`)
         .forEach(b => b.remove());
     }
@@ -24117,7 +23263,6 @@ unsafeWindow.fetch = function(...args) {
       this._strayCheckNeeded = false;
       let debounceTimer = null;
       this.observer = new MutationObserver(() => {
-
         const titlebarDockNow = document.getElementById("wh-titlebar-dock");
         if (titlebarDockNow) this._ensureTitlebarDockPlacement(titlebarDockNow);
 
@@ -24161,7 +23306,6 @@ unsafeWindow.fetch = function(...args) {
             this._strayCheckNeeded = true;
             this._injectTitlebarDock();
           }
-
         }, 100);
       });
       this.observer.observe(document.body, { childList: true, subtree: true });
@@ -24551,7 +23695,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     destroy() {
-
       this.stopMonitor();
       if (this.observer) {
         this.observer.disconnect();
@@ -24571,9 +23714,7 @@ unsafeWindow.fetch = function(...args) {
     try {
       const wormholeModule = new WormholeModule();
       wormholeModule.initialize();
-
       _wormholeInstance = wormholeModule;
-
       ModuleCleanupRegistry.add("mod_wormhole", () => wormholeModule.destroy());
 
       if (DEBUG) {
@@ -24599,9 +23740,7 @@ unsafeWindow.fetch = function(...args) {
     const BL_PANEL_ID   = "dmt-bl-panel";
     const MSG_SEL       = '[data-list-item-id*="chat-messages-"]';
     const AUTHOR_SEL    = '[class*="username_"]';
-
     const _ghostTimers  = new WeakMap();
-
     let _dimListenerActive = false;
 
     if (!document.getElementById("dmt-bl-style")) {
@@ -25221,22 +24360,6 @@ unsafeWindow.fetch = function(...args) {
           background: rgba(88,101,242,0.22); color: #a5adfa;
           transform: rotate(90deg);
         }
-        #dmt-bl-picker .picker-gear-btn { position: relative; }
-        #dmt-bl-picker .picker-gear-dot {
-          position: absolute; top: 3px; right: 3px;
-          width: 7px; height: 7px; border-radius: 50%;
-          background: #ed4245; border: 1.5px solid var(--dmt-bg-primary, #2b2d31);
-          pointer-events: none;
-        }
-        #dmt-bl-picker .pset-new-tag {
-          display: inline-block; margin-left: 6px;
-          padding: 1px 5px; border-radius: 3px;
-          background: #23a55a; color: #fff;
-          font-size: 9px; font-weight: 700;
-          vertical-align: middle; line-height: 1.5;
-          pointer-events: none; flex-shrink: 0;
-        }
-
         #dmt-bl-picker .picker-settings {
           display: none; flex-direction: column; gap: 0;
           animation: dmt-bl-picker-in 0.15s ease both;
@@ -25254,11 +24377,6 @@ unsafeWindow.fetch = function(...args) {
           color: rgba(185,187,190,0.5);
           transition: background 0.15s, color 0.15s;
           position: relative;
-        }
-        #dmt-bl-picker .pset-tab-dot {
-          position: absolute; top: 2px; right: 4px;
-          width: 6px; height: 6px; border-radius: 50%;
-          background: #ed4245; pointer-events: none;
         }
         #dmt-bl-picker .pset-tab.active {
           background: rgba(88,101,242,0.35); color: #c0c5f7;
@@ -25522,7 +24640,6 @@ unsafeWindow.fetch = function(...args) {
     };
     const BL_TEMP_STYLE_ID = 99;
     const BL_ALL_CLS = [...Object.values(BL_STYLES).map(s => s.cls), "dmt-bl-bot-relay"];
-
     const BL_ANY_APPLIED_SEL = BL_ALL_CLS.map(c => "." + c).join(",") + ",.dmt-bl-open,.dmt-bl-s2-merged";
 
     const BOT_TAG_SEL     = '[class*="botTag"]';
@@ -25531,28 +24648,21 @@ unsafeWindow.fetch = function(...args) {
 
     function _applyBotRelay(container, nameMap, relayOn = GMStore.get("bl_bot_relay", true)) {
       if (!relayOn) return false;
-
       if (nameMap.size === 0) return false;
-
       if (BL_ALL_CLS.some(c => c !== "dmt-bl-bot-relay" && container.classList.contains(c))) return false;
-
       if (!container.querySelector(BOT_TAG_SEL)) return false;
       const replyEl = container.querySelector(REPLY_SEL);
       if (!replyEl) return false;
-
       const replyUserEl = replyEl.querySelector('[class*="username_"]');
       if (!replyUserEl) return false;
       const repliedTo = replyUserEl.dataset.text || replyUserEl.textContent.replace(/^@/, "").trim();
       if (!nameMap.has(repliedTo)) return false;
-
       container.classList.add("dmt-bl-bot-relay");
       return true;
     }
 
     function _applyBotRelayFollowUps(container, nameMap, relayOn = GMStore.get("bl_bot_relay", true)) {
-
       if (!relayOn) return;
-
       if (!container.classList.contains("dmt-bl-bot-relay")) return;
       const li = container.closest("li");
       if (!li) return;
@@ -25562,9 +24672,7 @@ unsafeWindow.fetch = function(...args) {
       while (nextLi && followUpCount < MAX_RELAY_FOLLOWUPS) {
         const next = nextLi.querySelector?.(MSG_SEL);
         if (!next) break;
-
         if (next.matches(GROUP_START_SEL)) break;
-
         if (next.querySelector(BOT_TAG_SEL) && !next.querySelector(REPLY_SEL)) {
           next.classList.add("dmt-bl-bot-relay");
         } else {
@@ -25576,7 +24684,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     let _blListCache = null;
-
     let _blListVer = 0;
     let _blMapsCache = null;
     function blLoad() {
@@ -25589,7 +24696,6 @@ unsafeWindow.fetch = function(...args) {
       _blListVer++;
       GMStore.set(BL_STORE_KEY, arr, true);
     }
-
     function _blGetMaps() {
       const list = blLoad();
       if (_blMapsCache && _blMapsCache.src === list && _blMapsCache.ver === _blListVer) return _blMapsCache;
@@ -25631,19 +24737,16 @@ unsafeWindow.fetch = function(...args) {
         const name = el.textContent.trim();
         if (name) return name;
       }
-
       const labelledBy = container.getAttribute("aria-labelledby") || "";
       for (const id of labelledBy.split(" ")) {
         if (!id.startsWith("message-username-")) continue;
         const usernameEl = document.getElementById(id);
         if (!usernameEl) continue;
-
         const nameEl = usernameEl.querySelector(AUTHOR_SEL) || usernameEl.closest(AUTHOR_SEL);
         if (nameEl) {
           const name = nameEl.dataset.text || nameEl.textContent.trim();
           if (name) return name;
         }
-
         const name = usernameEl.dataset.text || usernameEl.textContent.trim();
         if (name) return name;
       }
@@ -25653,7 +24756,6 @@ unsafeWindow.fetch = function(...args) {
     function _resolveAuthor(container) {
       const own = _getOwnAuthor(container);
       if (own) return own;
-
       if (container.matches(GROUP_START_SEL)) return null;
       let li = container.closest("li");
       if (!li) return null;
@@ -25683,7 +24785,6 @@ unsafeWindow.fetch = function(...args) {
     function _resolveAuthorId(container) {
       const own = _getOwnAuthorId(container);
       if (own) return own;
-
       if (container.matches(GROUP_START_SEL)) return null;
       let li = container.closest("li");
       if (!li) return null;
@@ -25700,7 +24801,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _applyStyle(container, styleId, authorName = "") {
-
       if (_ghostTimers.has(container)) {
         clearTimeout(_ghostTimers.get(container));
         _ghostTimers.delete(container);
@@ -25709,14 +24809,11 @@ unsafeWindow.fetch = function(...args) {
       container.classList.remove(
         "dmt-bl-open", "dmt-ghost-vanished", "dmt-ghost-done", "dmt-ghost-shrunk"
       );
-
       container.style.cssText = "";
-
       if (container._dmt_ghostIcon) {
         container._dmt_ghostIcon.remove();
         delete container._dmt_ghostIcon;
       }
-
       if (authorName) {
         container.dataset.dmtAuthor = authorName;
       } else {
@@ -25724,7 +24821,6 @@ unsafeWindow.fetch = function(...args) {
       }
       const def = BL_STYLES[styleId === BL_TEMP_STYLE_ID ? 2 : styleId];
       if (def) container.classList.add(def.cls);
-
       if (styleId === 1) {
         const delayMs  = Math.min(10, Math.max(1, GMStore.get("bl_ghost_delay", 4))) * 1000;
         const VANISH_MS = 1500;
@@ -25808,14 +24904,12 @@ unsafeWindow.fetch = function(...args) {
         const wrapper = el.closest("[role=\"article\"]");
         if (!wrapper) return;
         const text = el.querySelector("[class*=\"blockedMessageText\"]")?.textContent ?? "";
-
         const isIgnored = text.includes("忽略") || (/^\d+\s*[—–]\s*顯示/.test(text.trim()));
         if (isIgnored && hideIgnored) {
           wrapper.style.display = "none";
         } else if (!isIgnored && hideBlocked) {
           wrapper.style.display = "none";
         } else {
-
           wrapper.style.display = "";
         }
       });
@@ -25834,7 +24928,6 @@ unsafeWindow.fetch = function(...args) {
     function blApplyAll() {
       const { nameMap, idMap } = _blGetMaps();
       const relayOn = GMStore.get("bl_bot_relay", true);
-
       const skipLoop = nameMap.size === 0 && !document.querySelector(BL_ANY_APPLIED_SEL);
       if (!skipLoop) document.querySelectorAll(MSG_SEL).forEach(container => {
         const name = _resolveAuthor(container);
@@ -25844,9 +24937,7 @@ unsafeWindow.fetch = function(...args) {
         if (matched !== undefined) {
           _applyStyle(container, matched, name);
         } else {
-
           _blClearApplied(container);
-
           if (_applyBotRelay(container, nameMap, relayOn)) {
             _applyBotRelayFollowUps(container, nameMap, relayOn);
           }
@@ -25859,7 +24950,6 @@ unsafeWindow.fetch = function(...args) {
 
     function blApplyNode(container) {
       const { nameMap, idMap } = _blGetMaps();
-
       if (nameMap.size === 0) {
         if (_blClearApplied(container)) _scheduleBlConverge();
         return;
@@ -25872,13 +24962,11 @@ unsafeWindow.fetch = function(...args) {
       if (matched !== undefined) {
         _applyStyle(container, matched, name);
       } else {
-
         _blClearApplied(container);
         if (_applyBotRelay(container, nameMap, relayOn)) {
           _applyBotRelayFollowUps(container, nameMap, relayOn);
         }
       }
-
       _scheduleBlConverge();
     }
 
@@ -25899,7 +24987,6 @@ unsafeWindow.fetch = function(...args) {
       _blPendingNodes.add(container);
       setTimeout(() => {
         _blPendingNodes.delete(container);
-
         if (!container.isConnected) return;
         blApplyNode(container);
       }, BL_NEW_MSG_DELAY_MS);
@@ -25912,26 +24999,21 @@ unsafeWindow.fetch = function(...args) {
     let _blLastChannelId = _blGetChannel();
     const _blScanTimers = new Set();
     const _blObserver = new MutationObserver((mutations) => {
-
       if (document.hidden) return;
 
       const currentChannel = _blGetChannel();
       if (currentChannel !== _blLastChannelId) {
         _blLastChannelId = currentChannel;
-
         _blScanTimers.forEach(clearTimeout);
         _blScanTimers.clear();
-
         _blScanTimers.add(setTimeout(() => { blApplyAll(); _blScanTimers.delete(_blScanTimers.values().next().value); }, 400));
         _blScanTimers.add(setTimeout(() => { blApplyAll(); _blScanTimers.delete(_blScanTimers.values().next().value); }, 1200));
         _blScanTimers.add(setTimeout(() => { blApplyAll(); _blScanTimers.delete(_blScanTimers.values().next().value); }, 2500));
         return;
       }
-
       const hasList = _blGetMaps().nameMap.size > 0;
       const noticeOn = !!(GMStore.get("bl_hide_discord_blocked", false) || GMStore.get("bl_hide_discord_ignored", false));
       if (!hasList && !noticeOn) return;
-
       let hasNewNotice = false;
       for (const mut of mutations) {
         for (const node of mut.addedNodes) {
@@ -25943,7 +25025,6 @@ unsafeWindow.fetch = function(...args) {
               node.querySelectorAll?.(MSG_SEL).forEach(_scheduleBlApplyNode);
             }
           }
-
           if (noticeOn && !hasNewNotice &&
               (node.querySelector?.("[class*=\"blockedSystemMessage\"]") ||
                node.matches?.("[class*=\"blockedSystemMessage\"]"))) {
@@ -25956,13 +25037,11 @@ unsafeWindow.fetch = function(...args) {
     _blObserver.observe(document.body, { childList: true, subtree: true });
 
     function _mergeCollapseGroups() {
-
       const lists = new Set();
       document.querySelectorAll(MSG_SEL + ".dmt-bl-s2").forEach(c => {
         const ol = c.closest("ol");
         if (ol) lists.add(ol);
       });
-
       document.querySelectorAll(".dmt-bl-s2-merged").forEach(c => {
         const ol = c.closest("ol");
         if (ol) lists.add(ol);
@@ -25970,7 +25049,6 @@ unsafeWindow.fetch = function(...args) {
       });
 
       lists.forEach(ol => {
-
         ol.querySelectorAll(".dmt-bl-s2-merged").forEach(c => {
           c.classList.remove("dmt-bl-s2-merged");
         });
@@ -25983,14 +25061,11 @@ unsafeWindow.fetch = function(...args) {
 
         const flushGroup = () => {
           if (group.length <= 1) { group = []; return; }
-
           const count = group.length;
-
           for (let i = 0; i < count - 1; i++) {
             group[i].classList.add("dmt-bl-s2-merged");
             delete group[i].dataset.dmtCount;
           }
-
           const rep = group[count - 1];
           rep.classList.remove("dmt-bl-s2-merged");
           rep.dataset.dmtCount = String(count);
@@ -26003,7 +25078,6 @@ unsafeWindow.fetch = function(...args) {
               && !container.classList.contains("dmt-bl-open")) {
             group.push(container);
           } else {
-
             flushGroup();
           }
         });
@@ -26015,20 +25089,14 @@ unsafeWindow.fetch = function(...args) {
       const container = e.target.closest(MSG_SEL);
       if (!container) return;
       if (!container.classList.contains("dmt-bl-s2")) return;
-
       if (e.target.closest("button, a, [role='button']")) return;
       if (container.classList.contains("dmt-bl-open")) {
-
         _applyStyle(container, 2, container.dataset.dmtAuthor || "");
-
         _mergeCollapseGroups();
       } else {
-
         const ol = container.closest("ol");
         if (ol) {
-
           const author = container.dataset.dmtAuthor || "";
-
           let li = container.closest("li")?.previousElementSibling;
           while (li) {
             const c = li.querySelector(MSG_SEL);
@@ -26046,7 +25114,6 @@ unsafeWindow.fetch = function(...args) {
     }
     document.addEventListener("click", _onDocClickCollapse, true);
     CleanupRegistry.add(() => document.removeEventListener("click", _onDocClickCollapse, true));
-
     ModuleCleanupRegistry.add("mod_blacklist", () => document.removeEventListener("click", _onDocClickCollapse, true));
 
     blApplyAll();
@@ -26055,7 +25122,6 @@ unsafeWindow.fetch = function(...args) {
     setTimeout(blApplyAll, 2500);
 
     const _blTempInterval = setInterval(() => {
-
       const list = blLoad();
       if (!list.some(u => u.expiresAt)) return;
       const now = Date.now();
@@ -26066,7 +25132,6 @@ unsafeWindow.fetch = function(...args) {
         dmtShowToast(t("mu_temp_expired_toast").replace("{name}", u.name));
       });
       blApplyAll();
-
       if (document.getElementById(BL_PANEL_ID)) {
         closeBlPanel(true);
         openBlPanel();
@@ -26074,22 +25139,17 @@ unsafeWindow.fetch = function(...args) {
     }, 30000);
 
     CleanupRegistry.add(() => clearInterval(_blTempInterval));
-
     ModuleCleanupRegistry.add("mod_blacklist", () => clearInterval(_blTempInterval));
 
     let _panelTick = null;
-
     CleanupRegistry.add(() => { if (_panelTick) { clearInterval(_panelTick); _panelTick = null; } });
-
     ModuleCleanupRegistry.add("mod_blacklist", () => { if (_panelTick) { clearInterval(_panelTick); _panelTick = null; } });
-
     function openBlPanel() {
       if (document.getElementById(BL_PANEL_ID)) {
         closeBlPanel(); return;
       }
       const panel = document.createElement("div");
       panel.id = BL_PANEL_ID;
-
       panel.style.left      = "50%";
       panel.style.top       = "50%";
       panel.style.transform = "translate(-50%, -50%)";
@@ -26139,7 +25199,6 @@ unsafeWindow.fetch = function(...args) {
           const badge = document.createElement("div");
 
           if (isTemp) {
-
             badge.className = "bl-style-badge bl-temp-badge switchable";
             const msLeft  = Math.max(0, new Date(expiresAt).getTime() - Date.now());
             const minsLeft = Math.round(msLeft / 60000);
@@ -26166,7 +25225,6 @@ unsafeWindow.fetch = function(...args) {
                 opt.textContent = `${def.icon}  ${def.name}`;
                 opt.addEventListener("click", (ev) => {
                   ev.stopPropagation();
-
                   const arr = blLoad().map(u => u.name === name ? { ...u, style: +id } : u);
                   blSave(arr);
                   blApplyAll();
@@ -26174,7 +25232,6 @@ unsafeWindow.fetch = function(...args) {
                 });
                 dd.appendChild(opt);
               });
-
               dmtGetPortal().appendChild(dd);
               dd.style.pointerEvents = "auto";
               requestAnimationFrame(() => {
@@ -26186,7 +25243,6 @@ unsafeWindow.fetch = function(...args) {
               });
             });
           } else {
-
             badge.className = "bl-style-badge";
             badge.textContent = `${styleDef.icon} ${styleDef.name}`;
             badge.title = "Click to change style";
@@ -26210,7 +25266,6 @@ unsafeWindow.fetch = function(...args) {
                 });
                 dd.appendChild(opt);
               });
-
               dmtGetPortal().appendChild(dd);
               dd.style.pointerEvents = "auto";
               requestAnimationFrame(() => {
@@ -26291,7 +25346,6 @@ unsafeWindow.fetch = function(...args) {
       const panel = document.getElementById(BL_PANEL_ID);
       if (!panel) return;
       clearInterval(_panelTick); _panelTick = null;
-
       document.querySelectorAll(".bl-style-dropdown").forEach(d => d.remove());
       if (instant) { panel.remove(); return; }
       panel.classList.add("dmt-bl-leaving");
@@ -26319,7 +25373,6 @@ unsafeWindow.fetch = function(...args) {
         const dv = Math.floor(mins / 1440);
         const hv = Math.floor((mins % 1440) / 60);
         const mv = mins % 60;
-
         const lang = (typeof t === "function")
           ? (tOr("__lang__", "en-US"))
           : "en-US";
@@ -26337,9 +25390,7 @@ unsafeWindow.fetch = function(...args) {
 
       const picker = document.createElement("div");
       picker.id = "dmt-bl-picker";
-
       picker.style.cssText = `left:50%; transform:translateX(-50%); top:12px;`;
-
       const _clampPickerPos = () => {
         requestAnimationFrame(() => {
           const PAD = 12;
@@ -26364,12 +25415,6 @@ unsafeWindow.fetch = function(...args) {
 
       headerEl.appendChild(titleEl);
       headerEl.appendChild(gearBtn);
-
-      if (isFeatureNew("bl_hide_notices")) {
-        const _gearDot = document.createElement("span");
-        _gearDot.className = "picker-gear-dot";
-        gearBtn.appendChild(_gearDot);
-      }
 
       const cardsEl = document.createElement("div");
       cardsEl.className = "picker-cards";
@@ -26423,7 +25468,6 @@ unsafeWindow.fetch = function(...args) {
           parsedEl.textContent = "⚠ unrecognized format";
           parsedEl.classList.add("err");
         }
-
         if (isTempMode) {
           if (mins > 0) {
             confirmBtn.textContent = tOr("mu_temp_confirm", "⏳ Mute temporarily");
@@ -26505,7 +25549,6 @@ unsafeWindow.fetch = function(...args) {
           _updatePreview(id);
 
           if (!isTempMode) {
-
             tempCard.classList.add("enabled");
             orEl.classList.add("active");
             orEl.addEventListener("animationend", () => orEl.classList.remove("active"), { once: true });
@@ -26529,7 +25572,6 @@ unsafeWindow.fetch = function(...args) {
           confirmBtn.textContent = t("mu_ctx_mute").replace("{name}", "").trim() || "Mute";
           confirmBtn.classList.add("lit");
         }
-
         _clampPickerPos();
       });
 
@@ -26568,17 +25610,14 @@ unsafeWindow.fetch = function(...args) {
             (function scheduleGhost() {
               const row = previewEl.querySelector("#pv-ghost-row");
               if (!row) return;
-
               row.classList.remove("pv-go");
               row.classList.add("pv-ghost-shrunk");
               row.style.cssText = "";
               void row.offsetWidth;
-
               const t1 = setTimeout(() => {
                 const r = previewEl.querySelector("#pv-ghost-row");
                 if (!r) return;
                 r.classList.remove("pv-ghost-shrunk");
-
                 const h = r.scrollHeight;
                 r.style.height     = h + "px";
                 r.style.overflow   = "hidden";
@@ -26588,7 +25627,6 @@ unsafeWindow.fetch = function(...args) {
                   r.style.opacity = "0";
                 }));
                 r.classList.add("pv-go");
-
                 const t2 = setTimeout(() => {
                   if (!previewEl.querySelector("#pv-ghost-row")) return;
                   scheduleGhost();
@@ -26639,13 +25677,9 @@ unsafeWindow.fetch = function(...args) {
       const _clearPvTimers = () => {
         (previewEl._pvTimers || []).forEach(clearTimeout);
         previewEl._pvTimers = [];
-
         const ghostRow = previewEl.querySelector("#pv-ghost-row");
         if (ghostRow) ghostRow.style.cssText = "";
       };
-
-      const _switchPreview = (id) => { _clearPvTimers(); _updatePreview(id); };
-
       _updatePreview(selectedStyle);
 
       groupEl.querySelectorAll(".picker-card").forEach(card => {
@@ -26681,12 +25715,6 @@ unsafeWindow.fetch = function(...args) {
       const tabStyle = document.createElement("div");
       tabStyle.className = "pset-tab";
       tabStyle.textContent = tOr("mu_settings_tab_style", "Style Settings");
-
-      if (isFeatureNew("bl_hide_notices")) {
-        const _tabDot = document.createElement("span");
-        _tabDot.className = "pset-tab-dot";
-        tabStyle.appendChild(_tabDot);
-      }
       tabsEl.appendChild(tabList);
       tabsEl.appendChild(tabStyle);
 
@@ -26744,7 +25772,6 @@ unsafeWindow.fetch = function(...args) {
 
           badgeEl.addEventListener("click", (e) => {
             e.stopPropagation();
-
             const existing = document.querySelector(".pset-style-dropdown");
             if (existing) { existing.remove(); return; }
             closeAllPsetDropdowns();
@@ -26765,7 +25792,6 @@ unsafeWindow.fetch = function(...args) {
               });
               dd.appendChild(opt);
             });
-
             dmtGetPortal().appendChild(dd);
             dd.style.pointerEvents = "auto";
             requestAnimationFrame(() => {
@@ -26895,12 +25921,6 @@ unsafeWindow.fetch = function(...args) {
       hideBlockedLabel.className = "pset-setting-label";
       hideBlockedLabel.style.cssText = "display:flex;align-items:center;gap:0;";
       hideBlockedLabel.textContent = tOr("mu_settings_hide_blocked", "Hide Discord blocked notices");
-      if (isFeatureNew("bl_hide_notices")) {
-        const _blTag = document.createElement("span");
-        _blTag.className = "pset-new-tag";
-        _blTag.textContent = "New";
-        hideBlockedLabel.appendChild(_blTag);
-      }
       const hideBlockedDesc = document.createElement("div");
       hideBlockedDesc.className = "pset-setting-desc";
       hideBlockedDesc.textContent = tOr("mu_settings_hide_blocked_desc", "Hide \"N blocked messages — Show\" rows");
@@ -26928,12 +25948,6 @@ unsafeWindow.fetch = function(...args) {
       hideIgnoredLabel.className = "pset-setting-label";
       hideIgnoredLabel.style.cssText = "display:flex;align-items:center;gap:0;";
       hideIgnoredLabel.textContent = tOr("mu_settings_hide_ignored", "Hide Discord ignored notices");
-      if (isFeatureNew("bl_hide_notices")) {
-        const _igTag = document.createElement("span");
-        _igTag.className = "pset-new-tag";
-        _igTag.textContent = "New";
-        hideIgnoredLabel.appendChild(_igTag);
-      }
       const hideIgnoredDesc = document.createElement("div");
       hideIgnoredDesc.className = "pset-setting-desc";
       hideIgnoredDesc.textContent = tOr("mu_settings_hide_ignored_desc", "Hide \"N ignored messages — Show\" rows");
@@ -26963,13 +25977,6 @@ unsafeWindow.fetch = function(...args) {
         tabList.classList.remove("active");
         pageStyle.classList.add("active");
         pageList.classList.remove("active");
-
-        if (isFeatureNew("bl_hide_notices")) {
-          markFeatureSeen("bl_hide_notices");
-          gearBtn.querySelector(".picker-gear-dot")?.remove();
-          tabStyle.querySelector(".pset-tab-dot")?.remove();
-          picker.querySelectorAll(".pset-new-tag").forEach(el => el.remove());
-        }
       });
 
       settingsEl.appendChild(tabsEl);
@@ -27009,20 +26016,16 @@ unsafeWindow.fetch = function(...args) {
     }
 
     let _blCtxContainer = null;
-
     let _blCtxAt = 0;
-
     const BL_CTX_FRESH_MS = 60000;
 
     function _onContextMenu(e) {
-
       _blCtxContainer = e.target.closest(MSG_SEL) || null;
       _blCtxAt = Date.now();
     }
 
     const _blMenuObserver = new MutationObserver((mutations) => {
       if (document.hidden) return;
-
       if (!_blCtxContainer) return;
       if (Date.now() - _blCtxAt > BL_CTX_FRESH_MS) { _blCtxContainer = null; return; }
       for (const mut of mutations) {
@@ -27051,13 +26054,11 @@ unsafeWindow.fetch = function(...args) {
           injectItem.setAttribute("role", "menuitem");
           injectItem.setAttribute("tabindex", "-1");
           injectItem.setAttribute("data-menu-item", "true");
-
           injectItem.style.cssText = "display:flex !important; align-items:center !important; gap:6px !important;";
 
           const labelEl = blockItem.querySelector('[class*="label_"]');
           const label = document.createElement("div");
           label.className = labelEl?.className || "";
-
           label.style.cssText = "flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;";
 
           const gearBtn = document.createElement("div");
@@ -27087,11 +26088,9 @@ unsafeWindow.fetch = function(...args) {
           gearBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             document.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-
             setTimeout(() => {
               const existing = document.getElementById(BL_PANEL_ID);
               if (existing) {
-
                 existing.classList.add("dmt-bl-panel-focus-pulse");
                 setTimeout(() => existing.classList.remove("dmt-bl-panel-focus-pulse"), 900);
               } else {
@@ -27132,7 +26131,6 @@ unsafeWindow.fetch = function(...args) {
                   dmtShowToast(t("mu_add_toast").replace("{name}", name));
                 });
               }
-
               renderLabel();
             }, 80);
           });
@@ -27175,7 +26173,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _onDimMousemove(e) {
-
       const container = e.target.closest(".dmt-bl-s0, .dmt-bl-bot-relay");
       const isRelay   = container && !container.classList.contains("dmt-bl-s0");
       const PEEK_CLS  = isRelay ? "dmt-bl-bot-relay-peek"   : "dmt-bl-s0-peek";
@@ -27236,7 +26233,6 @@ unsafeWindow.fetch = function(...args) {
         document.addEventListener("mousemove", _onDimMousemove, { passive: true });
       } else {
         document.removeEventListener("mousemove", _onDimMousemove);
-
         _dimLastPeek?.classList.remove("dmt-bl-s0-peek", "dmt-bl-bot-relay-peek");
         _dimLastPeek = null;
         _clearReveal(_dimLastReveal);
@@ -27244,13 +26240,11 @@ unsafeWindow.fetch = function(...args) {
       }
       _dimListenerActive = shouldActive;
     }
-
     _syncDimListener();
 
     const _moduleHFullCleanup = () => {
       _blObserver.disconnect();
       _blMenuObserver.disconnect();
-
       if (_blConvergeRaf) { cancelAnimationFrame(_blConvergeRaf); _blConvergeRaf = 0; }
       document.removeEventListener("contextmenu", _onContextMenu, true);
       document.removeEventListener("keydown",     _onBlKeydown,   true);
@@ -27267,7 +26261,6 @@ unsafeWindow.fetch = function(...args) {
       document.getElementById("dmt-bl-style")?.remove();
       document.querySelectorAll(BL_ALL_CLS.map(c => `.${c}`).join(","))
         .forEach(el => BL_ALL_CLS.forEach(c => el.classList.remove(c)));
-
       document.querySelectorAll(".dmt-bl-s2-merged").forEach(el => {
         el.classList.remove("dmt-bl-s2-merged");
       });
@@ -27276,7 +26269,6 @@ unsafeWindow.fetch = function(...args) {
       });
     };
     CleanupRegistry.add(_moduleHFullCleanup);
-
     ModuleCleanupRegistry.add("mod_blacklist", _moduleHFullCleanup);
 
     DEBUG && console.log("[Blacklist] Module H initialized, entries:", blLoad().length);
@@ -27309,10 +26301,8 @@ unsafeWindow.fetch = function(...args) {
         const req = indexedDB.open(IDB_NAME, IDB_VER);
         req.onupgradeneeded = e => {
           const db = e.target.result;
-
           if (!db.objectStoreNames.contains("messages")) {
             const store = db.createObjectStore("messages", { keyPath: "id" });
-
             store.createIndex("scope",    "scope",              { unique: false });
             store.createIndex("ts",       "timestamp",          { unique: false });
             store.createIndex("scope_ts", ["scope","timestamp"],{ unique: false });
@@ -27320,7 +26310,6 @@ unsafeWindow.fetch = function(...args) {
           if (!db.objectStoreNames.contains("sync_meta")) {
             db.createObjectStore("sync_meta", { keyPath: "scope_key" });
           }
-
           if (!db.objectStoreNames.contains("media_items")) {
             const ms = db.createObjectStore("media_items", { keyPath: "url" });
             ms.createIndex("scope",         "scope",                  { unique: false });
@@ -27336,7 +26325,6 @@ unsafeWindow.fetch = function(...args) {
             db.createObjectStore("media_stats", { keyPath: "scope_key" });
           }
         };
-
         req.onblocked = () => {
           DEBUG && console.warn("[IDB] open blocked — 其他分頁仍持有舊版連線");
           dmtShowToast(tOr("mp_idb_blocked", "⚠️ Please close other Discord tabs and retry"), { duration: 4000 });
@@ -27344,7 +26332,6 @@ unsafeWindow.fetch = function(...args) {
         req.onsuccess = e => { _idbInstance = e.target.result; resolve(_idbInstance); };
         req.onerror   = e => {
           DEBUG && console.warn("[IDB] open failed:", e.target.error);
-
           _idbReadyPromise = null;
           reject(e.target.error);
         };
@@ -27411,7 +26398,6 @@ unsafeWindow.fetch = function(...args) {
           const idx = tx.objectStore("messages").index("scope");
           const req = idx.getAll(IDBKeyRange.only(scope));
           req.onsuccess = () => {
-
             const sorted = req.result.sort(_cmpTsDesc);
             resolve(sorted);
           };
@@ -27438,7 +26424,6 @@ unsafeWindow.fetch = function(...args) {
               if (req.result) found.push(req.result);
               if (--remaining === 0) resolve(found);
             };
-
             req.onerror = () => { if (--remaining === 0) resolve(found); };
           });
           tx.onerror = e => reject(e.target.error);
@@ -27479,7 +26464,6 @@ unsafeWindow.fetch = function(...args) {
     async function _idbGetStats() {
       try {
         const db = await _idbOpen();
-
         const msgStats = await new Promise((resolve, reject) => {
           const byScope = new Map();
           const tx  = db.transaction("messages", "readonly");
@@ -27499,7 +26483,6 @@ unsafeWindow.fetch = function(...args) {
           };
           req.onerror = e => reject(e.target.error);
         });
-
         const metas = await new Promise((resolve, reject) => {
           const tx  = db.transaction("sync_meta", "readonly");
           const req = tx.objectStore("sync_meta").getAll();
@@ -27523,7 +26506,6 @@ unsafeWindow.fetch = function(...args) {
           });
         }
         scopes.sort((a, b) => b.count - a.count);
-
         return { scopes, totalCount, sizeEstimateKB: Math.round(totalCount * 400 / 1024) };
       } catch (err) {
         DEBUG && console.warn("[IDB] getStats failed:", err);
@@ -27535,7 +26517,6 @@ unsafeWindow.fetch = function(...args) {
       try {
         const db   = await _idbOpen();
         const from = ym + "-01T00:00:00.000Z";
-
         const [_y, _m] = ym.split("-").map(Number);
         const _lastDay = new Date(Date.UTC(_y, _m, 0)).getUTCDate();
         const to   = `${ym}-${String(_lastDay).padStart(2, "0")}T23:59:59.999Z`;
@@ -27675,7 +26656,6 @@ unsafeWindow.fetch = function(...args) {
           m.id || "",
         ].map(_csvEscape).join(","));
       }
-
       return "\ufeff" + rows.join("\r\n");
     }
 
@@ -27691,7 +26671,6 @@ unsafeWindow.fetch = function(...args) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
@@ -27744,7 +26723,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async function _deltaSync(scope) {
-
       const EMPTY = { count: 0, items: [] };
       if (!_token || !_userId) return EMPTY;
       const meta = await _readSyncMeta(scope);
@@ -27781,9 +26759,8 @@ unsafeWindow.fetch = function(...args) {
           if (m.id === meta.newestId) { found = true; break; }
           newMsgs.push(m);
         }
-        if (batch.length < DELTA_PAGE) break;
-
-        offset += data.messages.flat().length;
+        offset += _nextOffsetStep(data.messages.length, DELTA_PAGE);
+        if (offset >= (data.total_results || 0)) break;
         if (offset > 200) break;
       }
 
@@ -27802,9 +26779,7 @@ unsafeWindow.fetch = function(...args) {
     }
 
     const API_BASE       = "https://discord.com/api/v10";
-
     const SEARCH_PAGE_OPTIONS = [25, 50, 100];
-
     function _fmtTs(date, includeDate = true, dateOnly = false) {
       const fmt = GMStore.get(SK_TIME_FORMAT, "us");
       const pad = n => String(n).padStart(2, "0");
@@ -27814,7 +26789,6 @@ unsafeWindow.fetch = function(...args) {
         if (dateOnly) return d;
         return includeDate ? d + " " + hhmm : hhmm;
       }
-
       const d = (date.getMonth() + 1) + "/" + date.getDate();
       if (dateOnly) return d;
       return includeDate ? d + " " + hhmm : hhmm;
@@ -27841,7 +26815,6 @@ unsafeWindow.fetch = function(...args) {
       if (_chanNameCache.has(channelId)) return _chanNameCache.get(channelId);
       try {
         const res = await _gmFetch("GET", `${API_BASE}/channels/${channelId}`);
-
         if (res.status !== 200) { boundedMapSet(_chanNameCache, channelId, null, 500); return null; }
         const name = JSON.parse(res.responseText)?.name || null;
         boundedMapSet(_chanNameCache, channelId, name, 500);
@@ -27859,16 +26832,17 @@ unsafeWindow.fetch = function(...args) {
       const v = parseInt(GMStore.get(SK_PAGE_SIZE, "25"), 10);
       return SEARCH_PAGE_OPTIONS.includes(v) ? v : 25;
     }
+    function _nextOffsetStep(returned, limit) {
+      return Math.max(returned, Math.min(limit, 25));
+    }
     const QUOTA_DEFAULTS = { conservative: 20, balanced: 50, aggressive: 100 };
     const DELETABLE_TYPES = new Set([0, 6, 7, 19, 20, 21, 23]);
-
     const TYPE_GROUPS = {
       text:    [0],
       reply:   [19],
       command: [20],
       other:   [6, 7, 21, 23],
     };
-
     const SYS_MSG_LABELS = {
       6:  "\uD83D\uDC65 pinned_message",
       7:  "\uD83D\uDCCC channel_name_changed",
@@ -27879,26 +26853,19 @@ unsafeWindow.fetch = function(...args) {
 
     let _token        = null;
     let _userId       = null;
-
     let _userIdToken  = null;
     let _panelEl      = null;
     let _browseData   = [];
     let _browseOffset = 0;
     let _browseTotal  = null;
     let _browseGen    = 0;
-
     let _browseUnlockedLimit = 0;
-
     let _browseObs    = null;
-
     let _favsGen = 0;
     let _browseScope  = "channel";
-
     let _browseCtxSnapshot = null;
     let _ctxChangedNotified = false;
-
     let _browseChanFilter = "all";
-
     let _forceRefresh = false;
     let _browseView   = "list";
     let _selectedIds  = new Set();
@@ -27906,37 +26873,24 @@ unsafeWindow.fetch = function(...args) {
     let _abortWait    = null;
     let _runningTask  = null;
     let _stopRequested = false;
-
     let _mpTasksArea  = null;
     let _typeFilter   = null;
-
     let _setupBrowseSentinel = null;
-
     let _mpRefreshBtn = null;
-
     let _mpStatusBar  = null;
-
     let _chanFilterRowEl = null;
     let _chanFilterSelEl = null;
-
     let _mpInlineProgressEl = null;
     let _mpInlineDeleteTaskId = null;
-
-    let _mpUndoBuffer = null;
     let _mpUndoTimer  = null;
-
     let _favIds = new Set(GMStore.get(SK_FAVS, [], true));
-
     let _err403LastShown = 0;
     let _errNetLastShown  = 0;
     const _ERR_NOTIFY_COOLDOWN_MS = 60000;
-
     let _lastDeleteStatus = 0;
-
     const TASK_403_BREAK = 5;
 
     const mp = (key, params = {}) => t("mp_" + key, params);
-
     const _mpDeleteTitle = () => mp("delete_single") + "\n" + mp("delete_shift_hint");
 
     function _sleep(ms) {
@@ -27964,7 +26918,6 @@ unsafeWindow.fetch = function(...args) {
       Object.keys(log).forEach(k => { if (new Date(k).getTime() < cutoff) delete log[k]; });
       GMStore.set(SK_QUOTA_LOG, log, true);
     }
-
     function _resetQuotaToday() {
       const log = GMStore.get(SK_QUOTA_LOG, {}, true);
       log[_todayKey()] = 0;
@@ -28005,11 +26958,9 @@ unsafeWindow.fetch = function(...args) {
 
     async function _ensureCredentials() {
       const now = Date.now();
-
       if (_token && _userId && (now - _tokenFetchedAt) < TOKEN_TTL_MS) return true;
       const { token, userId } = await _fetchFromStorage();
       if (token)  { _token = token; _tokenFetchedAt = now; }
-
       if (!_token) {
         try {
           let wpToken = null;
@@ -28025,9 +26976,7 @@ unsafeWindow.fetch = function(...args) {
           if (wpToken) { _token = wpToken; _tokenFetchedAt = now; }
         } catch (_) {}
       }
-
       if (userId) { _userId = userId; _userIdToken = _token; }
-
       if (_userId && _userIdToken !== _token) _userId = null;
       if (!_userId && _token) {
         const apiId = await _fetchUserIdFromApi();
@@ -28077,7 +27026,6 @@ unsafeWindow.fetch = function(...args) {
           _guildNameCache.set(guildId, name);
           return name;
         }
-
         if (res.status === 403 || res.status === 404) _guildNameCache.set(guildId, null);
         return null;
       } catch (_) {
@@ -28087,7 +27035,6 @@ unsafeWindow.fetch = function(...args) {
 
     const _chanGuildCache = new Map();
     async function _resolveChannelGuilds(channelIds) {
-
       const ctx = _getCtx();
       if (ctx?.guildId && ctx.channelId && !_chanGuildCache.has(ctx.channelId)) {
         boundedMapSet(_chanGuildCache, ctx.channelId, ctx.guildId, 500);
@@ -28098,7 +27045,6 @@ unsafeWindow.fetch = function(...args) {
         const ok = await _ensureCredentials();
         if (!ok) return;
       } catch (_) { return; }
-
       let next = 0, rateLimited = false;
       const worker = async () => {
         while (!rateLimited && next < todo.length) {
@@ -28120,7 +27066,6 @@ unsafeWindow.fetch = function(...args) {
 
     let _searchDelay = 1200, _deleteDelay = 1000;
     const SEARCH_BASE = 1200, DELETE_BASE = 1000;
-
     let _browseFetchDelay = 300;
     const BROWSE_BASE = 300;
     const _decay = (cur, base) => Math.max(base, Math.floor((cur + base) / 2));
@@ -28128,11 +27073,9 @@ unsafeWindow.fetch = function(...args) {
     async function _apiSearch(params, retries = 3, skipDelay = false) {
       let retries202 = 0;
       for (let i = 0; i < retries; i++) {
-
         if (!skipDelay) await _sleep(_searchDelay);
         if (_stopRequested) return null;
         try {
-
           let route, qs;
           if (params.guild_id) {
             const p = { ...params };
@@ -28157,7 +27100,6 @@ unsafeWindow.fetch = function(...args) {
           }
           if (res.status === 401) { _handleExpiredToken(); return null; }
           if (res.status === 202) {
-
             if (++retries202 > 10) {
               DEBUG && console.warn("[MyPosts] _apiSearch: 202 exceeded 10 retries, aborting");
               return null;
@@ -28175,7 +27117,6 @@ unsafeWindow.fetch = function(...args) {
           return JSON.parse(res.responseText);
         } catch (e) {
           if (i < retries - 1) { await _sleep(1000 * Math.pow(2, i)); continue; }
-
           const _now = Date.now();
           if (_now - _errNetLastShown > _ERR_NOTIFY_COOLDOWN_MS) {
             _errNetLastShown = _now;
@@ -28202,7 +27143,6 @@ unsafeWindow.fetch = function(...args) {
           }
           if (res.status === 401) { _handleExpiredToken(); return false; }
           if (res.status === 403) {
-
             const _now = Date.now();
             if (_now - _err403LastShown > _ERR_NOTIFY_COOLDOWN_MS) {
               _err403LastShown = _now;
@@ -28215,7 +27155,6 @@ unsafeWindow.fetch = function(...args) {
           return res.status === 204;
         } catch (e) {
           if (i < retries - 1) { await _sleep(1000 * Math.pow(2, i)); continue; }
-
           const _now = Date.now();
           if (_now - _errNetLastShown > _ERR_NOTIFY_COOLDOWN_MS) {
             _errNetLastShown = _now;
@@ -28227,7 +27166,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _handleExpiredToken() {
-
       _token = null;
       _tokenFetchedAt = 0;
       _stopRequested = true;
@@ -28242,7 +27180,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async function _searchMyPosts(opts = {}) {
-
       const ctx = opts.ctxOverride || _getCtx();
       if (!ctx || !_userId) return null;
       const { scope = _browseScope, offset = 0, skipDelay = false } = opts;
@@ -28251,7 +27188,6 @@ unsafeWindow.fetch = function(...args) {
         sort_order: "desc", offset, include_nsfw: "true",
         limit: _getPageSize(),
       };
-
       if (scope === "server" && ctx.guildId) {
         params.guild_id = ctx.guildId;
       } else {
@@ -28264,7 +27200,6 @@ unsafeWindow.fetch = function(...args) {
     function _loadTypeFilter() {
       if (_typeFilter) return _typeFilter;
       const stored = GMStore.get(SK_TYPE_FILTER, null, true);
-
       if (stored) { delete stored.thread_start; }
       _typeFilter = stored || { text: true, reply: true, command: true, other: true };
       return _typeFilter;
@@ -28277,7 +27212,6 @@ unsafeWindow.fetch = function(...args) {
       }
       return true;
     }
-
     function _passesChanFilter(msg) {
       return _browseChanFilter === "all" || msg.channel_id === _browseChanFilter;
     }
@@ -28307,7 +27241,6 @@ unsafeWindow.fetch = function(...args) {
       icon.textContent = "🚫";
       const label = document.createElement("div");
       label.style.cssText = "font-size:13px;";
-
       label.textContent = mp("media_unavailable");
       ph.append(icon, label);
       if (msg?.channel_id && msg?.id) {
@@ -28387,7 +27320,6 @@ unsafeWindow.fetch = function(...args) {
       _mpSetSvg(delBtn2, '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       delBtn2.onclick = async e => {
         e.stopPropagation();
-
         if (!e.shiftKey) {
           const ok = await dmtConfirm(mp("confirm_delete_single"), { danger: true });
           if (!ok) return;
@@ -28447,14 +27379,12 @@ unsafeWindow.fetch = function(...args) {
       const s = document.createElement("style");
       s.id = "dmt-mp-styles";
       s.textContent = [
-
         "#dmt-mp-panel{position:fixed;z-index:2147483600;width:420px;height:580px;",
         "min-width:320px;max-width:760px;min-height:260px;max-height:calc(100vh - 24px);",
         "background:var(--dmt-bg-primary,#2b2d31);",
         "border:1px solid rgba(255,255,255,.1);border-radius:12px;",
         "box-shadow:0 16px 48px rgba(0,0,0,.7);display:flex;flex-direction:column;",
         "font-family:sans-serif;font-size:13px;color:var(--dmt-text-primary,#dcddde);",
-
         "overflow:hidden;resize:both;box-sizing:border-box;will-change:transform;}",
         "#dmt-mp-panel .mp-titlebar{display:flex;align-items:center;gap:8px;",
         "padding:10px 14px 8px;background:var(--dmt-bg-secondary,#1e1f22);",
@@ -28490,14 +27420,11 @@ unsafeWindow.fetch = function(...args) {
         "background:none;border:none;color:var(--dmt-text-muted,#949ba4);cursor:pointer;",
         "border-radius:4px;transition:color .15s,background .15s;}",
         "#dmt-mp-panel .mp-type-icon-btn:hover{color:var(--dmt-text-primary,#dcddde);background:var(--background-modifier-hover,rgba(79,84,92,.16));}",
-
         "#dmt-mp-panel .mp-body{flex:1;overflow-y:auto;min-height:0;contain:content;}",
-
         "#dmt-mp-panel ::-webkit-scrollbar{width:4px;}",
         "#dmt-mp-panel ::-webkit-scrollbar-track{background:transparent;}",
         "#dmt-mp-panel ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px;}",
         "#dmt-mp-panel ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.3);}",
-
         "#dmt-mp-panel .mp-media-body{flex:1;overflow-y:auto;min-height:0;padding:4px 4px 0;}",
         "#dmt-mp-panel .mp-media-toolbar{display:flex;align-items:center;gap:6px;padding:6px 12px 4px;flex-shrink:0;}",
         "#dmt-mp-panel .mp-media-filter-btn{padding:3px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);",
@@ -28508,14 +27435,12 @@ unsafeWindow.fetch = function(...args) {
         "background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.1);",
         "color:var(--dmt-text-primary,#dcddde);font-size:12px;outline:none;}",
         "#dmt-mp-panel .mp-media-search:focus{border-color:var(--dmt-accent,#5865f2);}",
-
         "#dmt-mp-panel .mp-masonry{display:grid;grid-template-columns:repeat(var(--mp-media-cols,3),1fr);gap:3px;padding:0 0 4px;align-content:start;contain:layout style;}",
         "#dmt-mp-panel .mp-masonry-item{position:relative;aspect-ratio:1/1;",
         "border-radius:4px;overflow:hidden;cursor:pointer;background:rgba(255,255,255,.04);}",
         "#dmt-mp-panel .mp-masonry-item img,#dmt-mp-panel .mp-masonry-item video{",
         "width:100%;height:100%;object-fit:cover;display:block;border-radius:4px;}",
         "#dmt-mp-panel .mp-masonry-item video{background:#000;}",
-
         "#dmt-mp-panel .mp-masonry-item .mp-grid-overlay{position:absolute;inset:0;",
         "background:rgba(0,0,0,.5);opacity:0;transition:opacity .15s;",
         "display:flex;flex-direction:column;justify-content:flex-end;padding:6px;border-radius:4px;}",
@@ -28525,18 +27450,14 @@ unsafeWindow.fetch = function(...args) {
         "color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.9);",
         "width:20px;height:20px;background:var(--dmt-accent,#5865f2);border-radius:50%;",
         "display:flex;align-items:center;justify-content:center;}",
-
         "#dmt-mp-panel .mp-video-badge{position:absolute;top:5px;left:6px;",
         "background:rgba(0,0,0,.65);border-radius:3px;padding:1px 4px;",
         "font-size:10px;color:#fff;pointer-events:none;}",
-
         "#dmt-mp-panel .mp-jump-corner{position:absolute;top:5px;right:5px;",
-
         "#dmt-mp-hover-zoom{position:fixed;z-index:2147483640;width:200px;height:200px;",
         "border-radius:8px;overflow:hidden;pointer-events:none;",
         "box-shadow:0 8px 24px rgba(0,0,0,.5);border:1.5px solid rgba(255,255,255,.18);}",
         "#dmt-mp-hover-zoom img{width:100%;height:100%;object-fit:contain;display:block;background:#111;}",
-
         "#dmt-mp-panel .mp-fav-btn{color:var(--dmt-text-muted,#949ba4);}",
         "#dmt-mp-panel .mp-fav-btn:hover,#dmt-mp-panel .mp-fav-btn.mp-fav-active{color:#f23f70;filter:drop-shadow(0 0 3px rgba(242,63,112,.45));}",
         "#dmt-mp-panel .mp-fav-btn svg{width:14px;height:14px;}",
@@ -28546,22 +27467,18 @@ unsafeWindow.fetch = function(...args) {
         "opacity:.7;transition:opacity .15s,background .15s;z-index:2;}",
         "#dmt-mp-panel .mp-jump-corner:hover{opacity:1;background:rgba(88,101,242,.85);}",
         "#dmt-mp-panel .mp-jump-corner svg{width:13px;height:13px;fill:currentColor;}",
-
         "#dmt-mp-panel .mp-media-status{display:flex;align-items:center;gap:7px;",
         "padding:6px 12px;font-size:11px;color:var(--dmt-text-muted,#949ba4);flex-shrink:0;}",
         "#dmt-mp-panel .mp-media-spinner{width:13px;height:13px;border-radius:50%;",
         "border:2px solid rgba(255,255,255,.12);border-top-color:var(--dmt-accent,#5865f2);",
         "animation:mp-spin .7s linear infinite;flex-shrink:0;}",
-
         "#dmt-mp-panel .mp-media-date-sep{font-size:11px;font-weight:700;",
         "color:var(--dmt-text-muted,#949ba4);padding:8px 4px 4px;",
         "letter-spacing:.04em;grid-column:1/-1;}",
-
         "#dmt-mp-panel .mp-grid-meta{font-size:10px;color:rgba(255,255,255,.85);line-height:1.3;}",
         "#dmt-mp-panel .mp-grid-acts{display:flex;gap:4px;margin-top:4px;}",
         "#dmt-mp-panel .mp-grid-acts .mp-action-btn{width:22px;height:22px;background:rgba(0,0,0,.4);color:#fff;}",
         "#dmt-mp-panel .mp-grid-acts .mp-action-btn:hover{background:rgba(0,0,0,.65);}",
-
         "#dmt-mp-lightbox{position:fixed;inset:0;z-index:2147483647;",
         "background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;",
         "flex-direction:column;cursor:default;}",
@@ -28609,7 +27526,6 @@ unsafeWindow.fetch = function(...args) {
         "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;",
         "overflow:hidden;word-break:break-word;}",
         "#dmt-mp-panel .mp-msg-meta{font-size:11px;color:var(--dmt-text-muted,#949ba4);margin-top:2px;}",
-
         "#dmt-mp-panel .mp-guild-badge{display:inline-block;max-width:100px;overflow:hidden;" +
         "text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:1px 6px;" +
         "margin-right:6px;border-radius:4px;" +
@@ -28617,9 +27533,7 @@ unsafeWindow.fetch = function(...args) {
         "border:1px solid rgba(212,175,55,.7);color:#f0cf65;" +
         "box-shadow:0 0 5px rgba(212,175,55,.22);" +
         "font-size:10px;font-weight:700;}",
-
         "#dmt-mp-panel .mp-masonry.mp-fav-grid{padding:0 4px 4px;}",
-
         "#dmt-mp-panel .mp-fav-cell-guild{position:absolute;top:5px;left:6px;z-index:1;max-width:calc(100% - 40px);}",
         "#dmt-mp-panel .mp-fav-cell-guild .mp-guild-badge{display:block;max-width:100%;margin-right:0;}",
         "#dmt-mp-panel .mp-fav-cell-video .mp-fav-cell-guild{top:24px;}",
@@ -28639,7 +27553,6 @@ unsafeWindow.fetch = function(...args) {
         "#dmt-mp-panel .mp-action-btn svg{width:16px;height:16px;fill:currentColor;flex-shrink:0;}",
         "#dmt-mp-panel .mp-action-btn:hover{background:rgba(255,255,255,.1);color:var(--dmt-text-bright,#f2f3f5);}",
         "#dmt-mp-panel .mp-action-btn.danger:hover{background:rgba(237,66,69,.15);color:#ed4245;}",
-
         "#dmt-mp-panel .mp-refresh-btn{width:26px;height:26px;border-radius:6px;border:none;",
         "background:transparent;color:var(--dmt-text-muted,#949ba4);cursor:pointer;padding:0;flex-shrink:0;",
         "display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s,transform .3s;}",
@@ -28649,20 +27562,16 @@ unsafeWindow.fetch = function(...args) {
         "#dmt-mp-panel .mp-refresh-btn.needs-refresh{color:#faa81a !important;animation:mp-pulse-color 1.2s ease-in-out 4;}",
         "@keyframes mp-spin{to{transform:rotate(360deg)}}",
         "@keyframes mp-pulse-color{0%,100%{opacity:1}50%{opacity:.35}}",
-
         "@keyframes mp-fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}",
         "#dmt-mp-panel .mp-masonry-item.mp-new{animation:mp-fadein .18s ease both;}",
-
         "@keyframes mp-skeleton-pulse{0%,100%{opacity:.35}50%{opacity:.7}}",
         "@keyframes mp-cta-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}",
-
         "#dmt-mp-panel .mp-empty-cta{display:flex;flex-direction:column;align-items:center;justify-content:center;",
         "gap:12px;padding:40px 24px;text-align:center;animation:mp-cta-in .25s ease both;}",
         "#dmt-mp-panel .mp-empty-cta svg{opacity:.35;flex-shrink:0;}",
         "#dmt-mp-panel .mp-empty-cta .mp-cta-title{font-size:14px;font-weight:600;",
         "color:var(--dmt-text-primary,#dcddde);margin:0;}",
         "#dmt-mp-panel .mp-empty-cta .mp-cta-sub{font-size:12px;color:var(--dmt-text-muted,#949ba4);margin:0;}",
-
         "#dmt-mp-panel .mp-skeleton-row{display:flex;align-items:flex-start;gap:8px;padding:6px 12px;}",
         "#dmt-mp-panel .mp-skeleton-row .sk-av{width:32px;height:32px;border-radius:50%;flex-shrink:0;",
         "background:rgba(255,255,255,.08);animation:mp-skeleton-pulse 1.4s ease-in-out infinite;}",
@@ -28673,7 +27582,6 @@ unsafeWindow.fetch = function(...args) {
         "background:rgba(255,255,255,.07);animation:mp-skeleton-pulse 1.4s ease-in-out infinite;}",
         "#dmt-mp-panel .mp-skeleton-row .sk-text:nth-child(2){width:80%;}",
         "#dmt-mp-panel .mp-skeleton-row .sk-text:nth-child(3){width:60%;}",
-
         "#dmt-mp-panel .mp-skeleton-card{border-radius:6px;overflow:hidden;",
         "background:rgba(255,255,255,.07);animation:mp-skeleton-pulse 1.4s ease-in-out infinite;",
         "aspect-ratio:1/1;}",
@@ -28738,7 +27646,6 @@ unsafeWindow.fetch = function(...args) {
       let ox = 0, oy = 0, on = false;
       const _dragAC = new AbortController();
       const _dragSig = { signal: _dragAC.signal };
-
       panel._mpCleanup = () => _dragAC.abort();
 
       handle.addEventListener("mousedown", e => {
@@ -28760,7 +27667,6 @@ unsafeWindow.fetch = function(...args) {
           width: panel.offsetWidth + "px", height: panel.offsetHeight + "px",
         }, true);
       }, _dragSig);
-
       if (typeof ResizeObserver !== "undefined") {
         let _resizeTimer = null;
         const ro = new ResizeObserver(() => {
@@ -28774,7 +27680,6 @@ unsafeWindow.fetch = function(...args) {
           }, 300);
         });
         ro.observe(panel);
-
         const _prevCleanup = panel._mpCleanup;
         panel._mpCleanup = () => { _prevCleanup(); ro.disconnect(); clearTimeout(_resizeTimer); };
       }
@@ -28806,14 +27711,13 @@ unsafeWindow.fetch = function(...args) {
       const loaded = _browseData.length;
       const allLoaded = _browseTotal !== null && _browseOffset >= _browseTotal;
       if (allLoaded) {
-
         if (el) {
           el.textContent = mp("load_complete", { n: loaded });
           setTimeout(() => el?.remove(), 1500);
         }
         return;
       }
-      if (!_prefetchActive && !_sentinelLoading && _browseTotal === null) {
+      if (!_sentinelLoading && _browseTotal === null) {
         el?.remove(); return;
       }
       if (!el) {
@@ -28822,9 +27726,7 @@ unsafeWindow.fetch = function(...args) {
         el.style.cssText = "font-size:11px;color:var(--dmt-text-muted,#949ba4);margin-left:auto;display:flex;align-items:center;gap:4px;";
         statusBar.appendChild(el);
       }
-      if (_prefetchActive) {
-        el.textContent = loaded + " " + mp("loading");
-      } else if (_sentinelLoading) {
+      if (_sentinelLoading) {
         el.textContent = mp("loading");
       } else {
         el.textContent = mp("scroll_more", { n: loaded });
@@ -28833,7 +27735,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async function _buildCacheModal() {
-
       document.getElementById("dmt-cache-modal")?.remove();
 
       function _showExportFormatMenu(anchorBtn, onPick) {
@@ -28893,7 +27794,6 @@ unsafeWindow.fetch = function(...args) {
 
       const body = document.createElement("div");
       body.id = "dmt-cache-modal-body";
-
       body.style.cssText = "flex:1;overflow-y:auto;padding:12px 16px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent;";
 
       if (!document.getElementById("dmt-cache-modal-scrollbar-style")) {
@@ -28928,7 +27828,6 @@ unsafeWindow.fetch = function(...args) {
         empty.style.cssText = "color:var(--dmt-text-muted,#949ba4);font-size:13px;text-align:center;margin:24px 0;";
         body.appendChild(empty);
       } else {
-
         const summaryRow = document.createElement("div");
         summaryRow.style.cssText = "display:flex;gap:16px;margin-bottom:12px;padding:10px 12px;background:var(--dmt-row-hover,rgba(255,255,255,.04));border-radius:8px;";
         const mkStat = (label, val) => {
@@ -29070,20 +27969,15 @@ unsafeWindow.fetch = function(...args) {
         if (!ok) return false;
       }
       if (_browseObs) { _browseObs.disconnect(); _browseObs = null; }
-
       if (_mediaObs) { _mediaObs.disconnect(); _mediaObs = null; }
-
       _mediaTabBuilt = false;
       _mediaScopeHintEl = null;
       _panelEl.querySelectorAll("[data-has-vid-obs]").forEach(el => {
         el._vidObs?.disconnect(); el._vidObs = null;
       });
-
       _favsGen++;
-
       clearTimeout(_mpUndoTimer); _mpUndoTimer = null;
       document.getElementById("dmt-mp-undo-toast")?.remove();
-      _mpUndoBuffer = null;
       if (typeof _panelEl._mpCleanup === "function") _panelEl._mpCleanup();
       _setupBrowseSentinel = null;
       _mpRefreshBtn = null;
@@ -29091,9 +27985,8 @@ unsafeWindow.fetch = function(...args) {
       _mpTasksArea = null;
       _mpInlineProgressEl = null;
       _mpInlineDeleteTaskId = null;
-      _stopRequested = true; _prefetchActive = false;
+      _stopRequested = true;
       _abortWait?.();
-
       _browseData = []; _mediaData = [];
       _panelEl.remove(); _panelEl = null;
       return true;
@@ -29101,7 +27994,6 @@ unsafeWindow.fetch = function(...args) {
 
     function _buildPanel() {
       if (_panelEl) { if (typeof _panelEl._mpCleanup === "function") _panelEl._mpCleanup(); _panelEl.remove(); _panelEl = null; }
-
       _stopRequested = false;
       _injectCSS();
 
@@ -29113,7 +28005,6 @@ unsafeWindow.fetch = function(...args) {
       } else {
         panel.style.right = "20px"; panel.style.top = "80px";
       }
-
       if (pos?.width)  panel.style.width  = pos.width;
       if (pos?.height) panel.style.height = pos.height;
 
@@ -29122,7 +28013,6 @@ unsafeWindow.fetch = function(...args) {
       const titleText = document.createElement("span");
       titleText.className = "mp-title";
       titleText.textContent = "📝 " + mp("panel_title");
-
       const closeBtn = document.createElement("button");
       closeBtn.className = "mp-close"; closeBtn.textContent = "✕";
       closeBtn.onclick = () => _closeMyPostsPanel();
@@ -29130,7 +28020,6 @@ unsafeWindow.fetch = function(...args) {
 
       const tabsRow = document.createElement("div");
       tabsRow.className = "mp-tabs";
-
       let _activeTab = "browse";
 
       const browseArea = document.createElement("div");
@@ -29153,14 +28042,11 @@ unsafeWindow.fetch = function(...args) {
         mediaArea.style.display   = key === "media"   ? "flex" : "none";
         tasksArea.style.display   = key === "tasks"   ? ""    : "none";
         if (key === "tasks") _renderTasksTab(tasksArea);
-
         if (key === "media") { if (_mediaTabBuilt) _syncMediaScopeHint(); else _renderMediaTab(mediaArea); }
         if (key === "favs")  _renderFavsTab(favsArea);
-
         if (key === "browse" && _browseData.length === 0) {
           _loadAndRender(msgList, selCount, createBtn, cancelBtn, searchInput);
         } else if (key === "browse") {
-
           const nowCtx = _getCtx();
           if (nowCtx) { _browseCtxSnapshot = nowCtx; _ctxChangedNotified = false; }
         }
@@ -29206,10 +28092,9 @@ unsafeWindow.fetch = function(...args) {
           btn.classList.add("active");
           _browseData = []; _browseOffset = 0; _browseTotal = null; _browseUnlockedLimit = 0;
           _selectedIds.clear(); _anchorIdx = null;
-          _stopRequested = true; _prefetchActive = false;
+          _stopRequested = true;
           _abortWait?.();
           _browseGen++;
-
           _browseChanFilter = "all";
           if (_chanFilterRowEl) _chanFilterRowEl.style.display = "none";
           setTimeout(() => { _stopRequested = false; _loadAndRender(msgList, selCount, createBtn, cancelBtn, searchInput); }, 0);
@@ -29228,10 +28113,9 @@ unsafeWindow.fetch = function(...args) {
         refreshBtn.classList.remove("needs-refresh");
         _browseData = []; _browseOffset = 0; _browseTotal = null; _browseUnlockedLimit = 0;
         _selectedIds.clear(); _anchorIdx = null;
-        _stopRequested = true; _prefetchActive = false;
+        _stopRequested = true;
         _abortWait?.();
         _browseGen++;
-
         _forceRefresh = true;
         _browseChanFilter = "all";
         if (_chanFilterRowEl) _chanFilterRowEl.style.display = "none";
@@ -29324,7 +28208,6 @@ unsafeWindow.fetch = function(...args) {
       helpBtn.title = "Click to view keyboard shortcuts & tips";
       helpBtn.onclick = e => {
         e.stopPropagation();
-
         const existing = document.getElementById("mp-help-popup");
         if (existing) { existing.remove(); return; }
 
@@ -29368,7 +28251,6 @@ unsafeWindow.fetch = function(...args) {
         });
 
         popup.innerHTML = html;
-
         typeRow.style.position = "relative";
         typeRow.appendChild(popup);
 
@@ -29403,10 +28285,7 @@ unsafeWindow.fetch = function(...args) {
       }
 
       _setupBrowseSentinel = function() {
-
-        if (_prefetchActive) return;
         if (_browseObs) { _browseObs.disconnect(); _browseObs = null; }
-
         if (browseSentinel.parentNode !== msgList || msgList.lastElementChild !== browseSentinel) {
           msgList.appendChild(browseSentinel);
         }
@@ -29417,7 +28296,7 @@ unsafeWindow.fetch = function(...args) {
         if (_browseTotal !== null && _browseOffset < _browseTotal && _browseData.length < _browseTotal) {
           const capturedGen = _browseGen;
           _browseObs = new IntersectionObserver(entries => {
-            if (!entries[0].isIntersecting || _prefetchActive || _browseTotal === null || _browseOffset >= _browseTotal) return;
+            if (!entries[0].isIntersecting || _browseTotal === null || _browseOffset >= _browseTotal) return;
 
             if (_browseData.length >= _browseUnlockedLimit) {
               _browseUnlockedLimit += (parseInt(GMStore.get(SK_PREFETCH_LIMIT, "200", true), 10) || 200);
@@ -29432,13 +28311,11 @@ unsafeWindow.fetch = function(...args) {
             _updatePrefetchProgress(statusBar);
             const prevLen = _browseData.length;
             _fetchPage(true).then((result) => {
-
               if (result && result.ctxChanged) {
                 _sentinelLoading = false;
                 _updatePrefetchProgress(statusBar);
                 return;
               }
-
               const q = (searchInput?.value || "").toLowerCase();
               const allFiltered = _browseData.filter(m =>
                 _passesTypeFilter(m) && _passesChanFilter(m) && (!q || (m.content || "").toLowerCase().includes(q))
@@ -29448,14 +28325,11 @@ unsafeWindow.fetch = function(...args) {
               if (newFiltered.length > 0) {
                 _appendFilteredRows(msgList, newFiltered, allFiltered, selCount, createBtn, cancelBtn);
               }
-
               _refreshChanFilterOptions(capturedGen);
               _sentinelLoading = false;
               _updatePrefetchProgress(statusBar);
-
               if (_browseTotal !== null && _browseOffset < _browseTotal) _setupBrowseSentinel();
             }).catch(e => {
-
               DEBUG && console.warn("[Browse] sentinel _fetchPage failed, re-mounting sentinel:", e);
               _sentinelLoading = false;
               _updatePrefetchProgress(statusBar);
@@ -29471,7 +28345,6 @@ unsafeWindow.fetch = function(...args) {
       _mpStatusBar = statusBar;
       const selCount = document.createElement("span");
       selCount.className = "mp-sel-count";
-
       const selectAllLoadedBtn = document.createElement("button");
       selectAllLoadedBtn.className = "mp-sbtn ghost";
       selectAllLoadedBtn.textContent = mp("select_all_loaded");
@@ -29518,7 +28391,6 @@ unsafeWindow.fetch = function(...args) {
       _panelEl = panel;
       document.body.appendChild(panel);
       _makeDraggable(panel, titlebar);
-
       {
         const _prevCleanup2 = panel._mpCleanup;
         panel._mpCleanup = () => { _prevCleanup2(); msgList.removeEventListener("scroll", _onMsgListScroll); };
@@ -29599,12 +28471,9 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async function _loadAndRender(msgList, selCount, createBtn, cancelBtn, searchInput) {
-
       const capturedGen = _browseGen;
-
       _browseCtxSnapshot = _getCtx();
       _ctxChangedNotified = false;
-
       const isForceRefresh = _forceRefresh;
       _forceRefresh = false;
       msgList.innerHTML = "";
@@ -29612,12 +28481,10 @@ unsafeWindow.fetch = function(...args) {
       const scope = _scopeKey();
       if (scope && !isForceRefresh) {
         try {
-
           const ctx = _browseCtxSnapshot;
           const filterForScope = arr => (_browseScope === "channel" && ctx?.channelId)
             ? arr.filter(m => m.channel_id === ctx.channelId)
             : arr;
-
           const guarded = await _idbGetByScopeGuarded(scope);
           if (guarded.aborted) {
             if (capturedGen === _browseGen) msgList.appendChild(_makeMsgPlaceholder("mp-token-warn", mp("cache_owner_mismatch")));
@@ -29629,12 +28496,9 @@ unsafeWindow.fetch = function(...args) {
             _browseOffset = cached.length;
             _browseTotal  = cached.length;
             _renderMessages(msgList, selCount, createBtn, cancelBtn, searchInput);
-
             if (_token) {
-
               _deltaSync(scope).then(({ count, items }) => {
                 if (count > 0 && capturedGen === _browseGen) {
-
                   const existingIds = new Set(_browseData.map(m => m.id));
                   const newFiltered = filterForScope(items).filter(m => !existingIds.has(m.id));
                   if (newFiltered.length > 0) {
@@ -29663,7 +28527,6 @@ unsafeWindow.fetch = function(...args) {
         return;
       }
       _browseData = []; _browseOffset = 0; _browseTotal = null; _browseUnlockedLimit = 0;
-
       await _fetchPage(true);
       if (capturedGen !== _browseGen) return;
 
@@ -29674,79 +28537,13 @@ unsafeWindow.fetch = function(...args) {
       }
 
       _renderMessages(msgList, selCount, createBtn, cancelBtn, searchInput);
-
       _refreshChanFilterOptions(capturedGen);
-
       _browseUnlockedLimit = parseInt(GMStore.get(SK_PREFETCH_LIMIT, "200", true), 10) || 200;
       _updatePrefetchProgress(_mpStatusBar);
       _setupBrowseSentinel?.();
     }
 
-    let _prefetchActive = false;
-
     let _sentinelLoading = false;
-
-    let _lastProgressUpdateTs = 0;
-    let _lastChanFilterUpdateTs = 0;
-    const PROGRESS_THROTTLE_MS = 1200;
-    const CHANFILTER_THROTTLE_MS = 1500;
-
-    function _throttledUpdateProgress(statusBar, force = false) {
-      if (!statusBar) return;
-      const now = Date.now();
-      if (!force && now - _lastProgressUpdateTs < PROGRESS_THROTTLE_MS) return;
-      _lastProgressUpdateTs = now;
-      _updatePrefetchProgress(statusBar);
-    }
-    function _throttledRefreshChanFilter(capturedGen, force = false) {
-      const now = Date.now();
-      if (!force && now - _lastChanFilterUpdateTs < CHANFILTER_THROTTLE_MS) return;
-      _lastChanFilterUpdateTs = now;
-      _refreshChanFilterOptions(capturedGen);
-    }
-
-    async function _startPrefetch(msgList, selCount, createBtn, cancelBtn, searchInput, statusBar) {
-      if (_prefetchActive) return;
-      const limit = parseInt(GMStore.get(SK_PREFETCH_LIMIT, "200", true), 10) || 200;
-      if (limit <= 0) return;
-      _prefetchActive = true;
-      const capturedGen = _browseGen;
-      _throttledUpdateProgress(statusBar, true);
-      try {
-        while (!_stopRequested && _browseTotal !== null && _browseData.length < _browseTotal && _browseData.length < limit) {
-
-          await _sleep(_browseFetchDelay);
-          if (_stopRequested) break;
-          const prevLen = _browseData.length;
-          await _fetchPage(true);
-          if (_stopRequested) break;
-          if (_browseData.length === prevLen) break;
-
-          const q = (searchInput?.value || "").toLowerCase();
-          const allFiltered = _browseData.filter(m =>
-            _passesTypeFilter(m) && _passesChanFilter(m) && (!q || (m.content || "").toLowerCase().includes(q))
-          );
-          const newIds = new Set(_browseData.slice(prevLen).map(m => m.id));
-          const newFiltered = allFiltered.filter(m => newIds.has(m.id));
-          if (newFiltered.length > 0) {
-            _appendFilteredRows(msgList, newFiltered, allFiltered, selCount, createBtn, cancelBtn);
-          }
-
-          _throttledUpdateProgress(statusBar);
-          _throttledRefreshChanFilter(capturedGen);
-        }
-      } finally {
-        _prefetchActive = false;
-
-        _throttledUpdateProgress(statusBar, true);
-        _throttledRefreshChanFilter(capturedGen, true);
-
-        if (capturedGen === _browseGen && _browseTotal !== null && _browseOffset < _browseTotal) {
-          _setupBrowseSentinel?.();
-        }
-      }
-    }
-
     async function _refreshChanFilterOptions(capturedGen) {
       if (!_chanFilterRowEl || !_chanFilterSelEl) return;
       if (capturedGen !== undefined && capturedGen !== _browseGen) return;
@@ -29768,7 +28565,6 @@ unsafeWindow.fetch = function(...args) {
         optAll.value = "all";
         _chanFilterSelEl.insertBefore(optAll, _chanFilterSelEl.firstChild);
       }
-
       optAll.textContent = mp("chan_filter_all", { n: _browseData.length }) + (isFullyLoaded ? "" : ` (${mp("loading")})`);
 
       const unresolved = [];
@@ -29786,7 +28582,6 @@ unsafeWindow.fetch = function(...args) {
         o.textContent = (namedPart ? `# ${namedPart}` : `#${cid}`) + ` (${cnt})`;
         if (!namedPart) unresolved.push(cid);
       });
-
       _browseChanFilter = counts.has(prevSelection) ? prevSelection : "all";
       _chanFilterSelEl.value = _browseChanFilter;
       _chanFilterRowEl.style.display = "flex";
@@ -29816,10 +28611,8 @@ unsafeWindow.fetch = function(...args) {
       const newGroups = _groupByDate(newMsgs);
 
       newGroups.forEach((msgs, dateKey) => {
-
         let rowsWrap = msgList.querySelector(`.mp-rows-wrap[data-date-key="${CSS.escape(dateKey)}"]`);
         if (!rowsWrap) {
-
           const isCol = collapsed.has(dateKey);
           const gh = document.createElement("div");
           gh.className = "mp-group-header";
@@ -29837,7 +28630,6 @@ unsafeWindow.fetch = function(...args) {
           };
           const label = document.createElement("span"); label.className = "mp-group-label";
           const cnt   = document.createElement("span"); cnt.className = "mp-group-count";
-
           const initCount = allFiltered.filter(m => _dateKey(m) === dateKey).length;
           cnt.textContent = initCount + " msg" + (initCount !== 1 ? "s" : "");
 
@@ -29875,7 +28667,6 @@ unsafeWindow.fetch = function(...args) {
           msgList.appendChild(gh);
           msgList.appendChild(rowsWrap);
         } else {
-
           const allMsgsInDate = allFiltered.filter(m => _dateKey(m) === dateKey);
           const cnt = msgList.querySelector(`.mp-rows-wrap[data-date-key="${CSS.escape(dateKey)}"]`)
             ?.previousElementSibling?.querySelector(".mp-group-count");
@@ -29892,7 +28683,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     async function _fetchPage(skipDelay = false) {
-
       const nowCtx = _getCtx();
       const snap = _browseCtxSnapshot;
       const ctxChanged = snap && nowCtx && (nowCtx.guildId !== snap.guildId || nowCtx.channelId !== snap.channelId);
@@ -29901,19 +28691,16 @@ unsafeWindow.fetch = function(...args) {
           _ctxChangedNotified = true;
           dmtShowToast("⚠️ " + mp("browse_ctx_changed"), { duration: 3000 });
         }
-
         return { ctxChanged: true };
       }
-
       const capturedGen = _browseGen;
       const data = await _searchMyPosts({ scope: _browseScope, offset: _browseOffset, skipDelay });
       if (!data || capturedGen !== _browseGen) return;
       _browseTotal = data.total_results || 0;
-
       const raw = data.messages || [];
       const msgs = raw.flat().filter(m => m.author?.id === _userId && DELETABLE_TYPES.has(m.type));
       _browseData = _browseData.concat(msgs);
-      _browseOffset += raw.length || _getPageSize();
+      _browseOffset += _nextOffsetStep(raw.length, _getPageSize());
 
       if (msgs.length > 0) {
         const scope = _scopeKey();
@@ -29944,7 +28731,6 @@ unsafeWindow.fetch = function(...args) {
           const end = Math.min(task.items.length, ii + budget);
           if (end > ii) {
             const frag = document.createDocumentFragment();
-
             try { for (let k = ii; k < end; k++) frag.appendChild(task.build(task.items[k], k)); }
             finally { task.parent.appendChild(frag); }
             budget -= (end - ii);
@@ -29963,7 +28749,6 @@ unsafeWindow.fetch = function(...args) {
         try {
           finished = step(MP_FILL_CHUNK_ROWS);
         } catch (err) {
-
           DEBUG && console.warn("[MyPosts] chunked fill aborted:", err);
           finished = true;
         }
@@ -30001,7 +28786,6 @@ unsafeWindow.fetch = function(...args) {
                   gh.append(Object.assign(document.createElement("span"), { textContent: _fmtDateKey(dateKey) }));
                   const rowsWrap = document.createElement("div");
                   rowsWrap.className = "mp-rows-wrap"; rowsWrap.dataset.dateKey = dateKey;
-
                   const baseIdx = rowIdx; rowIdx += msgs.length;
                   fillTasks.push({
                     parent: rowsWrap, items: msgs,
@@ -30035,7 +28819,6 @@ unsafeWindow.fetch = function(...args) {
       if (_browseView === "grid") {
         msgList.classList.add("grid-view");
         const mediaItems = filtered.filter(m => _getThumbUrl(m) || _getVideoUrl(m));
-
         const gridDone = () => {
           if (_browseTotal !== null && _browseOffset < _browseTotal)
             _setupBrowseSentinel();
@@ -30047,7 +28830,6 @@ unsafeWindow.fetch = function(...args) {
           }));
           gridDone();
         } else {
-
           const gridStep = _mpMakeFiller([{
             parent: msgList, items: mediaItems,
             build: (msg, idx) => _buildGridItem(msg, idx, mediaItems, selCount, createBtn, cancelBtn),
@@ -30061,7 +28843,6 @@ unsafeWindow.fetch = function(...args) {
       msgList.classList.remove("grid-view");
 
       if (filtered.length === 0) {
-
         if (_browseData.length === 0) {
           msgList.appendChild(_makeEmptyCta(true));
         } else {
@@ -30069,7 +28850,6 @@ unsafeWindow.fetch = function(...args) {
             className: "mp-empty", textContent: mp("no_results"),
           });
           msgList.appendChild(noRes);
-
           if (q) {
             const hint = Object.assign(document.createElement("div"), {
               className: "mp-empty",
@@ -30079,7 +28859,6 @@ unsafeWindow.fetch = function(...args) {
             msgList.appendChild(hint);
           }
         }
-
         if (_browseTotal !== null && _browseOffset < _browseTotal)
           _setupBrowseSentinel();
         return;
@@ -30087,14 +28866,12 @@ unsafeWindow.fetch = function(...args) {
 
       const collapsed = new Set(GMStore.get(SK_COLLAPSED, [], true));
       const groups = _groupByDate(filtered);
-
       const outerFrag = document.createDocumentFragment();
       const fillTasks = [];
       let rowIdx = 0;
 
       groups.forEach((msgs, dateKey) => {
         const isCol = collapsed.has(dateKey);
-
         const gh = document.createElement("div");
         gh.className = "mp-group-header";
         const chev = document.createElement("span");
@@ -30226,7 +29003,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _mpJumpToMessage(channelId, msgId) {
-
       const guildId = _chanGuildCache.get(channelId) || _getCtx()?.guildId || "@me";
       const path = "/channels/" + guildId + "/" + channelId + "/" + msgId;
       const fullUrl = "https://discord.com" + path;
@@ -30279,7 +29055,6 @@ unsafeWindow.fetch = function(...args) {
       GMStore.set(SK_FAVS, [..._favIds], true);
     }
     const _SVG_HEART_EMPTY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
-
     const _SVG_HEART_FULL  = '<svg viewBox="0 0 24 24" fill="#f23f70" stroke="#f23f70" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
 
     const _mpSvgTplCache = new Map();
@@ -30313,7 +29088,6 @@ unsafeWindow.fetch = function(...args) {
       }
       z.innerHTML = "";
       const img = document.createElement("img");
-
       try {
         const u = new URL(url);
         u.searchParams.set("width", "400");
@@ -30339,7 +29113,6 @@ unsafeWindow.fetch = function(...args) {
     function _mpHideZoom() { document.getElementById("dmt-mp-hover-zoom")?.remove(); }
 
     function _mpShowUndo(msgId, originEl, restoreLocal) {
-
       if (_mpUndoTimer) { clearTimeout(_mpUndoTimer); _mpUndoTimer = null; }
       document.getElementById("dmt-mp-undo-toast")?.remove();
 
@@ -30364,12 +29137,10 @@ unsafeWindow.fetch = function(...args) {
         clearTimeout(_mpUndoTimer); _mpUndoTimer = null;
         toast.remove();
         if (originEl && originEl.isConnected === false) {
-
           originEl.style.display = "";
           originEl.style.opacity = "1";
         }
         if (typeof restoreLocal === "function") restoreLocal();
-        _mpUndoBuffer = null;
       };
 
       toast.appendChild(msg);
@@ -30384,7 +29155,7 @@ unsafeWindow.fetch = function(...args) {
 
       document.body.appendChild(toast);
       _mpUndoTimer = setTimeout(() => {
-        toast.remove(); _mpUndoBuffer = null; _mpUndoTimer = null;
+        toast.remove(); _mpUndoTimer = null;
       }, 5000);
     }
 
@@ -30409,7 +29180,6 @@ unsafeWindow.fetch = function(...args) {
       if (thumb) {
         const img = document.createElement("img");
         img.className = "mp-msg-thumb"; img.src = thumb; img.alt = "";
-
         img.loading = "lazy"; img.decoding = "async";
         if (_isExpired(thumb)) { img.style.opacity = "0.5"; img.title = mp("img_expired"); }
         img.onclick = e => { e.stopPropagation(); _lightbox(thumb, msg); };
@@ -30422,7 +29192,6 @@ unsafeWindow.fetch = function(...args) {
       textEl.className = "mp-msg-text";
 
       if (SYS_MSG_LABELS[msg.type] && !msg.content) {
-
         const sysLabels = {
           6:  "📌 " + mp("sys_pin"),
           7:  "✏️ " + mp("sys_channel_rename"),
@@ -30434,13 +29203,11 @@ unsafeWindow.fetch = function(...args) {
         textEl.style.color = "var(--dmt-text-muted,#949ba4)";
         textEl.style.fontStyle = "italic";
       } else if (msg.poll && !msg.content) {
-
         const q = msg.poll.question?.text || mp("poll_unknown");
         textEl.textContent = "📊 " + q;
         textEl.style.color = "var(--dmt-text-muted,#949ba4)";
         textEl.style.fontStyle = "italic";
       } else if (!msg.content && (msg.attachments || []).length > 0) {
-
         const atts = msg.attachments;
         const imgs  = atts.filter(a => a.content_type?.startsWith("image/"));
         const vids  = atts.filter(a => a.content_type?.startsWith("video/"));
@@ -30453,7 +29220,6 @@ unsafeWindow.fetch = function(...args) {
         textEl.style.color = "var(--dmt-text-muted,#949ba4)";
         textEl.style.fontStyle = "italic";
       } else if (msg.content) {
-
         _renderMsgContent(textEl, msg.content);
       } else {
         textEl.textContent = mp("no_content");
@@ -30465,7 +29231,6 @@ unsafeWindow.fetch = function(...args) {
       const ts  = new Date(msg.timestamp);
       const att = (msg.attachments || []).length;
       const metaText = _fmtTs(ts) + (att > 0 ? "  📎" + att : "");
-
       if (guildName) {
         const badge = document.createElement("span");
         badge.className = "mp-guild-badge";
@@ -30515,17 +29280,14 @@ unsafeWindow.fetch = function(...args) {
       const delBtn = document.createElement("button");
       delBtn.className = "mp-action-btn danger";
       delBtn.title = _mpDeleteTitle();
-
       _mpSetSvg(delBtn, '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       delBtn.onclick = async e => {
         e.stopPropagation();
-
         if (!e.shiftKey) {
           const ok = await dmtConfirm(mp("confirm_delete_single"), { danger: true });
           if (!ok) return;
         }
         _stopRequested = false;
-
         row.style.transition = "opacity .25s";
         row.style.opacity = "0";
         const snapshot = _browseData.slice();
@@ -30533,7 +29295,6 @@ unsafeWindow.fetch = function(...args) {
           _browseData = _browseData.filter(m => m.id !== msg.id);
           setTimeout(() => { if (row.style.opacity === "0") row.style.display = "none"; }, 280);
           _mpShowUndo(msg.id, row, () => {
-
             _browseData = snapshot;
             row.style.opacity = "1";
             row.style.display = "";
@@ -30583,14 +29344,12 @@ unsafeWindow.fetch = function(...args) {
     let _mediaLoading = false;
     let _mediaGen     = 0;
     let _mediaScope   = "channel";
-
     let _mediaTabBuilt = false;
     let _mediaScopeHintEl = null;
     let _mediaQuery   = "";
     let _mediaObs     = null;
     let _lbItems      = [];
     let _lbIndex      = 0;
-
     const MEDIA_CELL_COLS_TIERS = { large: 2, medium: 3, small: 4 };
     const MEDIA_CELL_COLS_ORDER = ["small", "medium", "large"];
     const MEDIA_CELL_COLS_LABEL = { small: "S", medium: "M", large: "L" };
@@ -30611,7 +29370,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _renderMediaTab(container) {
-
       _mpDisconnectVidObs(container);
       container.innerHTML = "";
       _mediaData = []; _mediaOffset = 0; _mediaTotal = null; _mediaLoading = false;
@@ -30623,7 +29381,6 @@ unsafeWindow.fetch = function(...args) {
       toolbar.className = "mp-media-toolbar";
 
       const ctx = _getCtx();
-
       const scopeWrap = document.createElement("div");
       scopeWrap.style.cssText = "display:flex;gap:3px;flex-shrink:0;";
       [
@@ -30644,7 +29401,6 @@ unsafeWindow.fetch = function(...args) {
           _mediaData = []; _mediaOffset = 0; _mediaTotal = null;
           _mediaLoading = false;
           if (_mediaObs) { _mediaObs.disconnect(); _mediaObs = null; }
-
           _mpDisconnectVidObs(grid);
           grid.innerHTML = "";
           const skF = document.createDocumentFragment();
@@ -30696,10 +29452,8 @@ unsafeWindow.fetch = function(...args) {
         _mediaData = []; _mediaOffset = 0; _mediaTotal = null;
         _mediaLoading = false;
         if (_mediaObs) { _mediaObs.disconnect(); _mediaObs = null; }
-
         _mpDisconnectVidObs(grid);
         grid.innerHTML = "";
-
         const skFrag = document.createDocumentFragment();
         for (let i = 0; i < 6; i++) skFrag.appendChild(_makeSkeletonCard());
         grid.appendChild(skFrag);
@@ -30726,7 +29480,6 @@ unsafeWindow.fetch = function(...args) {
         const fmt = GMStore.get(SK_TIME_FORMAT, "us");
         GMStore.set(SK_TIME_FORMAT, fmt === "asia" ? "us" : "asia");
         _updateMediaTimeFmtBtn();
-
         grid.querySelectorAll(".mp-grid-meta[data-ts]").forEach(el => {
           el.textContent = _fmtTs(new Date(parseInt(el.dataset.ts)));
         });
@@ -30755,7 +29508,6 @@ unsafeWindow.fetch = function(...args) {
       scopeHint.textContent = "⚠ " + mp("scope_outdated");
       scopeHint.title = mp("scope_outdated_hint");
       scopeHint.style.cssText = "display:none;color:#faa61a;border-color:#faa61a;flex-shrink:0;";
-
       scopeHint.onclick = () => {
         const targetBtn = scopeWrap.querySelector('[data-scope-key="' + _browseScope + '"]');
         if (targetBtn && !targetBtn.disabled) targetBtn.click();
@@ -30807,23 +29559,19 @@ unsafeWindow.fetch = function(...args) {
 
       const browseHasData = _browseData.length > 0 && _browseTotal !== null;
       if (browseHasData) {
-
         const inherited = _browseData.filter(m => _getThumbUrl(m) || _getVideoUrl(m));
         _mediaData   = inherited;
         _mediaOffset = _browseOffset;
         _mediaTotal  = _browseTotal;
         if (_mediaData.length === 0 && _mediaOffset >= _mediaTotal) {
-
           grid.appendChild(_makeEmptyCta(false));
         } else {
-
           _renderMasonryGrid(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
           if (_mediaOffset < _mediaTotal) {
             _loadMediaPage(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
           }
         }
       } else {
-
         const skFrag = document.createDocumentFragment();
         for (let i = 0; i < 6; i++) skFrag.appendChild(_makeSkeletonCard());
         grid.appendChild(skFrag);
@@ -30847,7 +29595,6 @@ unsafeWindow.fetch = function(...args) {
         if (statusBar) statusBar.style.display = "none";
         return;
       }
-
       const capturedGen = _mediaGen;
       _mediaLoading = true;
 
@@ -30859,7 +29606,6 @@ unsafeWindow.fetch = function(...args) {
       }
 
       if (_mediaOffset === 0) {
-
         _mpDisconnectVidObs(grid);
         grid.innerHTML = "";
         const ok = await _ensureCredentials();
@@ -30869,7 +29615,6 @@ unsafeWindow.fetch = function(...args) {
           grid.appendChild(_makeMsgPlaceholder("mp-token-warn", _credErrMsg()));
           _mediaLoading = false;
           if (statusBar) statusBar.style.display = "none";
-
           _setupSentinelObs(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
           return;
         }
@@ -30906,7 +29651,6 @@ unsafeWindow.fetch = function(...args) {
       _mediaLoading = false;
       if (!data) {
         if (statusBar) statusBar.style.display = "none";
-
         _setupSentinelObs(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
         return;
       }
@@ -30915,22 +29659,19 @@ unsafeWindow.fetch = function(...args) {
 
       _mediaTotal = data.total_results || 0;
       const raw  = data.messages || [];
-      const flatRaw = raw.flat();
-      const msgs = flatRaw.filter(m =>
+      const msgs = raw.flat().filter(m =>
         m.author?.id === _userId &&
         (_getThumbUrl(m) || _getVideoUrl(m))
       );
       _mediaData = _mediaData.concat(msgs);
-
       if (msgs.length > 0) _idbPut(msgs);
-      _mediaOffset += flatRaw.length || _getPageSize();
+      _mediaOffset += _nextOffsetStep(raw.length, _getPageSize());
 
       if (statusBar && statusText) {
         const remaining = _mediaTotal - _mediaOffset;
         if (remaining > 0) {
           statusText.textContent = mp("media_loaded_count", { n: _mediaData.length, total: _mediaTotal });
         } else {
-
           statusText.textContent = mp("media_loaded_all", { n: _mediaData.length });
           setTimeout(() => { if (statusBar) statusBar.style.display = "none"; }, 1800);
         }
@@ -30952,7 +29693,6 @@ unsafeWindow.fetch = function(...args) {
       const q = _mediaQuery;
 
       if (q) {
-
         const _mediaMap = new Map();
         for (const m of _mediaData) if (!_mediaMap.has(m.id)) _mediaMap.set(m.id, m);
         grid.querySelectorAll(".mp-masonry-item, .mp-media-date-sep").forEach(el => {
@@ -30964,7 +29704,6 @@ unsafeWindow.fetch = function(...args) {
             (msg.attachments || []).some(a => a.filename?.toLowerCase().includes(q));
           el.style.display = match ? "" : "none";
         });
-
         _setupSentinelObs(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
         return;
       }
@@ -30978,7 +29717,6 @@ unsafeWindow.fetch = function(...args) {
 
       if (rendered.size === 0 && newMsgs.length === 0) {
         _lbItems = [];
-
         if (_mediaTotal !== null && _mediaOffset < _mediaTotal) {
           _setupSentinelObs(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText);
           return;
@@ -30998,7 +29736,6 @@ unsafeWindow.fetch = function(...args) {
 
       const _mediaIdxMap = new Map();
       for (let i = 0; i < _mediaData.length; i++) {
-
         if (!_mediaIdxMap.has(_mediaData[i].id)) _mediaIdxMap.set(_mediaData[i].id, i);
       }
 
@@ -31006,7 +29743,6 @@ unsafeWindow.fetch = function(...args) {
       const allNewItems = [];
 
       groups.forEach((msgs, dateKey) => {
-
         let section = grid.querySelector("[data-datekey='" + dateKey + "']");
         if (!section) {
           const sep = document.createElement("div");
@@ -31019,7 +29755,6 @@ unsafeWindow.fetch = function(...args) {
         msgs.forEach(msg => {
           const item = _buildMasonryItem(msg, _mediaIdxMap.get(msg.id), selCount2, createBtn2, cancelBtn2);
           item.classList.add("mp-new");
-
           const ph = document.createElement("div");
           ph.className = "mp-skeleton-card";
           grid.appendChild(ph);
@@ -31057,16 +29792,13 @@ unsafeWindow.fetch = function(...args) {
         Promise.all(decodePromises).then(() => {
           requestAnimationFrame(() => {
             batch.forEach(({ item, placeholder }) => {
-
               if (placeholder && placeholder.parentNode) {
                 placeholder.replaceWith(item);
               } else {
                 grid.appendChild(item);
               }
-
               item.addEventListener("animationend", () => item.classList.remove("mp-new"), { once: true });
             });
-
             requestAnimationFrame(appendBatch);
           });
         }).catch(e => { DEBUG && console.warn("[MediaGrid] batch decode error:", e); requestAnimationFrame(appendBatch); });
@@ -31078,11 +29810,9 @@ unsafeWindow.fetch = function(...args) {
     function _setupSentinelObs(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText) {
       if (_mediaObs) _mediaObs.disconnect();
       if (_mediaTotal !== null && _mediaOffset < _mediaTotal) {
-
         const mediaRoot = sentinel.closest(".mp-media-body") || null;
         _mediaObs = new IntersectionObserver(entries => {
           if (!entries[0].isIntersecting) return;
-
           requestAnimationFrame(() =>
             _loadMediaPage(grid, sentinel, selCount2, createBtn2, cancelBtn2, statusBar, statusText)
           );
@@ -31103,31 +29833,26 @@ unsafeWindow.fetch = function(...args) {
         const img = document.createElement("img");
         img.src = thumbUrl; img.alt = ""; img.loading = "lazy";
         if (_isExpired(thumbUrl)) img.style.opacity = "0.6";
-
         try {
           const u = new URL(thumbUrl);
           const w = parseInt(u.searchParams.get("width") || u.searchParams.get("w") || "0", 10);
           const h = parseInt(u.searchParams.get("height") || u.searchParams.get("h") || "0", 10);
           if (w > 0 && h > 0) { img.style.aspectRatio = w + "/" + h; img.style.width = "100%"; }
         } catch (_) {}
-
         img.addEventListener("mouseenter", e => _mpShowZoom(thumbUrl, e));
         img.addEventListener("mousemove",  e => _mpMoveZoom(e));
         img.addEventListener("mouseleave", _mpHideZoom);
         item.appendChild(img);
       } else if (videoUrl) {
         const vid = document.createElement("video");
-
         vid.dataset.src = videoUrl;
         vid.muted = true;
         vid.style.cssText = "width:100%;display:block;border-radius:4px;background:#000;min-height:60px;";
         item.appendChild(vid);
-
         const badge = Object.assign(document.createElement("div"), {
           className: "mp-video-badge", textContent: "▶",
         });
         item.appendChild(badge);
-
         const vidObs = new IntersectionObserver(entries => {
           const entry = entries[0];
           if (entry.isIntersecting) {
@@ -31144,7 +29869,6 @@ unsafeWindow.fetch = function(...args) {
           }
         }, { threshold: 0.1 });
         vidObs.observe(vid);
-
         item.dataset.hasVidObs = "1";
         item._vidObs = vidObs;
       }
@@ -31172,7 +29896,6 @@ unsafeWindow.fetch = function(...args) {
       _mpSetSvg(db, '<svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>');
       db.onclick = async e => {
         e.stopPropagation();
-
         if (!e.shiftKey) {
           const ok = await dmtConfirm(mp("confirm_delete_single"), { danger: true });
           if (!ok) return;
@@ -31282,11 +30005,9 @@ unsafeWindow.fetch = function(...args) {
       });
       let _pressTimer = null;
       item.addEventListener("pointerdown", e => {
-
         if (e.button !== 0 || e.target.closest(".mp-action-btn") || e.target.closest(".mp-jump-corner")) return;
         _pressTimer = setTimeout(() => {
           _pressTimer = null;
-
           if (_selectedIds.has(msg.id)) _selectedIds.delete(msg.id);
           else _selectedIds.add(msg.id);
           item.classList.toggle("selected", _selectedIds.has(msg.id));
@@ -31296,9 +30017,7 @@ unsafeWindow.fetch = function(...args) {
       item.addEventListener("pointerup", e => {
         if (_pressTimer === null) return;
         clearTimeout(_pressTimer); _pressTimer = null;
-
         if (e.target.closest(".mp-action-btn") || e.target.closest(".mp-jump-corner")) return;
-
         if (_selectedIds.size > 0) {
           if (_selectedIds.has(msg.id)) _selectedIds.delete(msg.id);
           else _selectedIds.add(msg.id);
@@ -31306,7 +30025,6 @@ unsafeWindow.fetch = function(...args) {
           if (selCount2) _updateSB(selCount2, createBtn2, cancelBtn2);
         } else {
           _lbIndex = globalIdx;
-
           _openMediaLightbox(_lbItems, _lbIndex, item);
         }
       });
@@ -31316,7 +30034,6 @@ unsafeWindow.fetch = function(...args) {
     }
 
     function _openMediaLightbox(items, startIdx, originEl) {
-
       document.getElementById("dmt-mp-lightbox")?.remove();
 
       const lb = document.createElement("div");
@@ -31345,7 +30062,6 @@ unsafeWindow.fetch = function(...args) {
       lb.append(closeEl, prev, mediaWrap, infoEl, next);
       dmtGetPortal().appendChild(lb);
       lb.style.pointerEvents = "auto";
-
       const _releaseTrap = dmtTrapFocus(lb, { initialFocus: closeEl, labelledBy: infoEl });
 
       function _calcOrigin(el) {
@@ -31354,7 +30070,6 @@ unsafeWindow.fetch = function(...args) {
           const r = el.getBoundingClientRect();
           const vpW = window.innerWidth, vpH = window.innerHeight;
           const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-
           const finalW = Math.min(vpW * 0.9, vpH * 0.85 * 1.5);
           const finalH = finalW / 1.5;
           const imgCx = vpW / 2, imgCy = vpH / 2;
@@ -31386,7 +30101,6 @@ unsafeWindow.fetch = function(...args) {
         const video = _getVideoUrl(msg);
         mediaWrap.replaceChildren();
         const origin = _calcOrigin(fromEl);
-
         if (thumb) {
           const img = document.createElement("img");
           img.className = "lb-media"; img.src = thumb; img.alt = "";
@@ -31459,7 +30173,6 @@ unsafeWindow.fetch = function(...args) {
       const _updateFavViewBtn = () => {
         const isGrid = _favsIsGrid();
         favViewBtn.replaceChildren(_mkFavSvgIcon(isGrid ? FAVS_ICON_LIST : FAVS_ICON_GRID));
-
         favViewBtn.title = isGrid ? mp("view_list") : mp("favs_view_grid");
       };
       _updateFavViewBtn();
@@ -31638,7 +30351,6 @@ unsafeWindow.fetch = function(...args) {
         const ic = document.createElement("span");
         ic.textContent = "🚫";
         const lb = document.createElement("span");
-
         lb.textContent = mp("favs_cell_unavailable");
         item.title = mp("media_unavailable");
         dead.append(ic, lb);
@@ -31652,12 +30364,10 @@ unsafeWindow.fetch = function(...args) {
         img.addEventListener("error", () => markDead(img));
         item.appendChild(img);
       } else if (videoUrl) {
-
         const vid = document.createElement("video");
         vid.dataset.src = videoUrl;
         vid.muted = true;
         vid.preload = "metadata";
-
         vid.addEventListener("error", () => { if (vid.getAttribute("src")) markDead(vid); });
         item.appendChild(vid);
         item.appendChild(Object.assign(document.createElement("div"), {
@@ -31674,15 +30384,12 @@ unsafeWindow.fetch = function(...args) {
           }
         }, { threshold: 0.1 });
         vidObs.observe(vid);
-
         item.dataset.hasVidObs = "1";
         item._vidObs = vidObs;
       } else {
-
         const raw = (msg.content || "").trim();
         const tx = document.createElement("div");
         tx.className = "mp-fav-text" + (guildName ? " has-guild" : "") + (raw ? "" : " is-empty");
-
         tx.textContent = raw || mp("no_content");
         item.appendChild(tx);
       }
@@ -31815,7 +30522,6 @@ unsafeWindow.fetch = function(...args) {
         className: "mp-sec-title", textContent: mp("tasks_active"),
       }));
       if (active.length === 0) {
-
         const emptyWrap = document.createElement("div");
         emptyWrap.className = "mp-empty";
         emptyWrap.style.cssText = "padding:12px 0;text-align:left;";
@@ -31881,7 +30587,6 @@ unsafeWindow.fetch = function(...args) {
       if (taskId === _runningTask) { _stopRequested = true; _abortWait?.(); }
       _setTaskStatus(taskId, "paused");
     }
-
     async function _cancelTaskWithConfirm(taskId) {
       const ok = await dmtConfirm(mp("task_cancel_confirm"), { danger: true });
       if (!ok) return false;
@@ -31898,7 +30603,6 @@ unsafeWindow.fetch = function(...args) {
         className: "mp-task-name",
         textContent: icon + " " + (task.label || task.channelName || task.scope),
       }));
-
       const total   = task.pendingTotal ?? task.totalFound ?? (task.pendingIds?.length) ?? 0;
       const left    = total - task.deletedCount;
       const qLimit  = _getTaskQuota(task);
@@ -31953,13 +30657,11 @@ unsafeWindow.fetch = function(...args) {
         "", mp("create_task_warn"),
       ].join("\n");
       try {
-
         const choice = await dmtConfirm3(mp("create_task_title") + "\n\n" + body, {
           primaryText: mp("create_task_schedule"),
           dangerText:  mp("create_task_now"),
         });
         if (choice === "cancel") return;
-
         const favExcluded = [..._selectedIds].filter(id => _favIds.has(id));
         const pendingIdList = [..._selectedIds]
           .filter(id => !_favIds.has(id))
@@ -31976,7 +30678,6 @@ unsafeWindow.fetch = function(...args) {
         }
         const task = {
           id: crypto.randomUUID(), createdAt: Date.now(), label: "",
-
           ownerId: _userId || null,
           scope: _browseScope, guildId: ctx?.guildId || null,
           channelId: ctx?.channelId || null, channelName: ctx ? "#" + ctx.channelId : "",
@@ -31989,12 +30690,10 @@ unsafeWindow.fetch = function(...args) {
         _selectedIds.clear();
 
         if (choice === "danger") {
-
           dmtShowToast(mp("task_created"), { duration: 1500 });
           _mpInlineDeleteTaskId = task.id;
           _runTask(task.id, _mpTasksArea);
         } else {
-
           dmtShowToast(mp("task_created"), { duration: 2000 });
           _panelEl?.querySelectorAll(".mp-tab").forEach(tab => {
             if (tab.dataset.tab === "tasks") tab.click();
@@ -32038,7 +30737,6 @@ unsafeWindow.fetch = function(...args) {
       _updateInlineProgress(task, pIdx, pending.length, false);
 
       while (pIdx < pending.length && !_stopRequested) {
-
         if (_getQuotaToday() >= quota) {
           _setTaskStatus(taskId, "paused"); _runningTask = null;
           const left = pending.length - pIdx;
@@ -32049,10 +30747,8 @@ unsafeWindow.fetch = function(...args) {
             { confirmText: mp("quota_continue"), cancelText: mp("quota_tomorrow"), danger: true }
           );
           if (!cont) {
-
             return;
           }
-
           _resetQuotaToday();
           _runningTask = taskId;
           _setTaskStatus(taskId, "active");
@@ -32094,7 +30790,6 @@ unsafeWindow.fetch = function(...args) {
       if (fi >= 0) {
         ft[fi].status = (pIdx >= pending.length && !_stopRequested) ? "done" : "paused";
         ft[fi].offset = pIdx;
-
         ft[fi].deletedCount = task.deletedCount;
         _saveTasks(ft);
         if (ft[fi].status === "done")
@@ -32110,7 +30805,6 @@ unsafeWindow.fetch = function(...args) {
       if (!trailing || trailing.querySelector(".dmt-myposts-btn")) return !!trailing;
       const btn = document.createElement("div");
       btn.className = "dmt-myposts-btn" + (_panelEl ? " active" : "");
-
       btn.title = (mp("panel_title") || "My Posts Manager") + " (Alt+P)";
       btn.innerHTML = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>';
       btn.onclick = async () => {
@@ -32170,7 +30864,6 @@ unsafeWindow.fetch = function(...args) {
     } else {
       _mpObs.observe(document.body, { childList: true, subtree: true });
     }
-
     _injectBtnCSS();
     _injectBtn();
 
@@ -32178,9 +30871,7 @@ unsafeWindow.fetch = function(...args) {
       _mpObs.disconnect();
       clearTimeout(_mpDebounce);
       document.removeEventListener("keydown", _onKeydown);
-
       _favsGen++;
-
       if (_panelEl) {
         if (typeof _panelEl._mpCleanup === "function") _panelEl._mpCleanup();
         _panelEl.remove();
@@ -32188,7 +30879,6 @@ unsafeWindow.fetch = function(...args) {
       }
     };
     CleanupRegistry.add(_moduleIMainCleanup);
-
     ModuleCleanupRegistry.add("mod_myposts", _moduleIMainCleanup);
 
     let _mpLastPath = location.pathname;
@@ -32196,13 +30886,10 @@ unsafeWindow.fetch = function(...args) {
       const newPath = location.pathname;
       if (newPath === _mpLastPath) return;
       _mpLastPath = newPath;
-
       _stopRequested = true;
-      _prefetchActive = false;
       _abortWait?.();
       if (_mpRefreshBtn && _panelEl) {
         _mpRefreshBtn.classList.remove("needs-refresh");
-
         void _mpRefreshBtn.offsetWidth;
         _mpRefreshBtn.classList.add("needs-refresh");
         setTimeout(() => _mpRefreshBtn?.classList.remove("needs-refresh"), 5000);
@@ -32219,7 +30906,6 @@ unsafeWindow.fetch = function(...args) {
       if (typeof navigation !== "undefined") navigation.removeEventListener("navigate", _mpOnNavChange);
     };
     CleanupRegistry.add(_moduleINavCleanup);
-
     ModuleCleanupRegistry.add("mod_myposts", _moduleINavCleanup);
 
     setTimeout(() => _ensureCredentials().catch(() => {}), 800);
@@ -32241,17 +30927,13 @@ unsafeWindow.fetch = function(...args) {
     ]);
 
     const IGNORED_URL_PREFIXES = [
-
       "https://cdn.discordapp.com/emojis/",
       "https://media.discordapp.net/stickers/",
       "https://cdn.discordapp.com/attachments/",
       "https://media.discordapp.net/attachments/",
-
       "https://images-ext-",
-
       "https://discord.gg/",
       "https://discord.com/invite/",
-
       "https://tenor.com/",
       "https://www.tenor.com/",
       "https://media.tenor.com/",
@@ -32259,45 +30941,37 @@ unsafeWindow.fetch = function(...args) {
       "https://giphy.com/",
       "https://media.giphy.com/",
       "https://i.giphy.com/",
-
       "https://video.twimg.com/",
       "https://pbs.twimg.com/",
       "https://ton.twimg.com/",
     ];
 
     const DIRECT_MEDIA_EXT_RE = /\.(?:mp4|webm|mov|avi|mkv|m4v|mp3|ogg|wav|flac|aac|m4a|ts|m3u8|png|jpe?g|gif|webp|avif|svg)(?:[?#]|$)/i;
-
     const CDN_SEGMENT_RE = /\/(?:seg-\d+|chunk-\w+|index\d*\.m3u8|.*\.ts)(?:[?#]|$)/i;
 
     function isIgnoredURL(raw) {
       const url = raw.trim();
       if (IGNORED_URL_PREFIXES.some(prefix => url.startsWith(prefix))) return true;
-
       if (DIRECT_MEDIA_EXT_RE.test(url)) return true;
       if (CDN_SEGMENT_RE.test(url)) return true;
       return false;
     }
 
     const DOMAIN_CANONICAL_MAP = {
-
       "x.com":            "twitter.com",
       "vxtwitter.com":    "twitter.com",
       "c.vxtwitter.com":  "twitter.com",
       "fixupx.com":       "twitter.com",
       "fxtwitter.com":    "twitter.com",
       "cunnyx.com":       "twitter.com",
-
       "kkinstagram.com":  "instagram.com",
       "vxinstagram.com":  "instagram.com",
       "ddinstagram.com":  "instagram.com",
       "uuinstagram.com":  "instagram.com",
       "oginstagram.com":  "instagram.com",
-
       "fxbilibili.com":   "bilibili.com",
       "vxbilibili.com":   "bilibili.com",
-
       "phixiv.net":       "pixiv.net",
-
       "threads.net":            "threads.com",
       "fixthreads.seria.moe":   "threads.com",
       "fzthreads.com":          "threads.com",
@@ -32307,13 +30981,11 @@ unsafeWindow.fetch = function(...args) {
     function normalizeURL(raw) {
       try {
         let str = raw.trim();
-
         const ytShort = str.match(/^https?:\/\/(?:www\.)?youtu\.be\/([A-Za-z0-9_-]{11})/);
         if (ytShort) str = `https://www.youtube.com/watch?v=${ytShort[1]}`;
 
         const u = new URL(str);
         let host = u.hostname.replace(/^www\./, "").toLowerCase();
-
         host = DOMAIN_CANONICAL_MAP[host] ?? host;
 
         UTM_PARAMS.forEach(k => u.searchParams.delete(k));
@@ -32827,11 +31499,9 @@ unsafeWindow.fetch = function(...args) {
     let _autoDismissTimer = null;
 
     function showBanner(type, message, scanLimit = null) {
-
       const scopedEditor = document.querySelector('[class*="channelTextArea_"] div[data-slate-editor="true"]');
       const editor = scopedEditor || document.querySelector('div[data-slate-editor="true"]');
       if (!editor) return;
-
       const slateContainer = editor.closest('[class*="scrollableContainer_"]')
         || editor.parentElement?.parentElement?.parentElement;
       if (!slateContainer) return;
@@ -32900,7 +31570,6 @@ if (type === "warn" && scanLimit !== null) {
       const banner = document.getElementById(BANNER_ID);
       if (!banner) return;
       banner.classList.add("uc-exiting");
-
       banner.addEventListener("animationend", () => banner.remove(), { once: true });
     }
 
@@ -32911,7 +31580,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function scanDOMMessages() {
-
       const msgEls = document.querySelectorAll(
         '[class*="messageContent_"], [class*="markup_"][id*="message-content"]'
       );
@@ -33011,7 +31679,6 @@ if (type === "warn" && scanLimit !== null) {
             null
           );
         } else {
-
           removeBanner();
         }
 
@@ -33058,10 +31725,8 @@ if (type === "warn" && scanLimit !== null) {
 
     function _csScanDOM() {
       const results = [];
-
       const containers = document.querySelectorAll('[data-list-item-id*="chat-messages-"]');
       containers.forEach(container => {
-
         const authorEl = container.querySelector('[class*="username_"], [class*="clickableUsername_"], [class*="headerText_"] [class*="username"]');
         const author   = authorEl?.textContent?.trim() || "";
 
@@ -33193,17 +31858,14 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _csJumpTo(item) {
-
       if (!item.el && item.msgId && item.channelId) {
         _csClose(true);
         _csJumpToRemoteMessage(item.channelId, item.msgId);
         return;
       }
       _csClose(true);
-
       if (item.el) {
         item.el.scrollIntoView({ behavior: "smooth", block: "center" });
-
         const prev = item.el.style.outline;
         item.el.style.outline = "2px solid rgba(88,101,242,0.7)";
         item.el.style.borderRadius = "4px";
@@ -33226,7 +31888,6 @@ if (type === "warn" && scanLimit !== null) {
       hits.forEach(item => {
         const row = document.createElement("div");
         row.className = "cs-result-item";
-
         if (!item.el) row.classList.add("cs-result-remote");
 
         const meta = document.createElement("div");
@@ -33272,7 +31933,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function openSearchPanel(initialQuery = "") {
-
       if (document.getElementById(CS_PANEL_ID)) {
         document.querySelector("#dmt-cs-panel .cs-input")?.focus();
         return;
@@ -33295,7 +31955,6 @@ if (type === "warn" && scanLimit !== null) {
       if (posRect) {
         const panelW = 420;
         let left = posRect.left + F2_OFFSET_X;
-
         if (left + panelW > window.innerWidth - 10) {
           left = window.innerWidth - panelW - 10;
         }
@@ -33356,7 +32015,6 @@ if (type === "warn" && scanLimit !== null) {
             input.focus();
           }
         } catch {
-
           input.focus();
           document.execCommand?.("paste");
         }
@@ -33424,7 +32082,6 @@ if (type === "warn" && scanLimit !== null) {
 
       const deepSearchBtn = document.createElement("div");
       deepSearchBtn.className = "cs-input-btn";
-
       const _deepSearchAvailable =
         localStorage.getItem("wh_api_mode") === "true" && isModEnabled("mod_wormhole");
       if (!_deepSearchAvailable) deepSearchBtn.classList.add("cs-input-btn-disabled");
@@ -33449,7 +32106,6 @@ if (type === "warn" && scanLimit !== null) {
 
         _csRenderRemoteNotice(results, t("cs_deep_searching"));
         const { hits: apiHits, error } = await _csSearchAPI(kw);
-
         if (error === "no_token") {
           _csRenderRemoteNotice(results, t("cs_deep_search_token_not_ready"));
           return;
@@ -33462,7 +32118,6 @@ if (type === "warn" && scanLimit !== null) {
           _csRenderRemoteNotice(results, t("cs_deep_search_failed"));
           return;
         }
-
         const domHits = _csSearch(kw);
         const seenIds = new Set(domHits.map(h => h.msgId));
         const merged = [...domHits, ...apiHits.filter(h => !seenIds.has(h.msgId))];
@@ -33485,12 +32140,10 @@ if (type === "warn" && scanLimit !== null) {
           const t = document.createElement("div");
           t.className = "cs-tag";
           t.textContent = tag;
-
           t.addEventListener("click", () => {
             input.value = tag;
             input.dispatchEvent(new Event("input"));
           });
-
           t.addEventListener("contextmenu", (e) => {
             e.preventDefault();
             const arr = _csGetTags();
@@ -33500,7 +32153,6 @@ if (type === "warn" && scanLimit !== null) {
           });
           tagsRow.appendChild(t);
         });
-
         if (tags.length < 5) {
           const addBtn = document.createElement("div");
           addBtn.className = "cs-tag cs-tag-edit";
@@ -33579,7 +32231,6 @@ if (type === "warn" && scanLimit !== null) {
     let _editorFocused  = false;
 
     function _getEditorAnchor() {
-
       const scoped = document.querySelector('[class*="channelTextArea_"] div[data-slate-editor="true"]');
       if (scoped) {
         return scoped.closest('[class*="scrollableContainer_"]')
@@ -33604,7 +32255,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _showF2Hint() {
-
       if (!_editorFocused) return;
 
       if (document.getElementById(F2_HINT_ID)) {
@@ -33658,7 +32308,6 @@ if (type === "warn" && scanLimit !== null) {
 
     function _onF2Keydown(e) {
       if (e.key !== "F2") return;
-
       if (e.target.closest('div[role="textbox"][data-slate-editor="true"]')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -33687,12 +32336,10 @@ if (type === "warn" && scanLimit !== null) {
       removeBanner();
     };
     CleanupRegistry.add(_moduleGFullCleanup);
-
     ModuleCleanupRegistry.add("mod_urlchecker", _moduleGFullCleanup);
     ModuleCleanupRegistry.add("mod_scout", _moduleGFullCleanup);
 
     } else {
-
       const _moduleGBasicCleanup = () => {
         if (typeof navigation !== "undefined") navigation.removeEventListener("navigate", _ucOnNavChange);
         else window.removeEventListener("popstate", _ucOnNavChange);
@@ -33701,7 +32348,6 @@ if (type === "warn" && scanLimit !== null) {
         removeBanner();
       };
       CleanupRegistry.add(_moduleGBasicCleanup);
-
       ModuleCleanupRegistry.add("mod_urlchecker", _moduleGBasicCleanup);
     }
 
@@ -33713,22 +32359,18 @@ if (type === "warn" && scanLimit !== null) {
     const MS_SCAN_DELAY   = 350;
     const MS_RETRY_DELAY  = 2000;
     const MS_MAX_RETRY    = 5;
-
     const MS_CELL_SIZE_TIERS = { large: 160, medium: 110, small: 80 };
     let   _msCellSizeMode = "small";
     let   MS_CELL_TARGET  = MS_CELL_SIZE_TIERS[_msCellSizeMode];
     let   MS_CELL_W       = MS_CELL_TARGET;
     let   MS_CELL_H       = MS_CELL_TARGET;
-
     const MS_LAYOUT_SETTINGS_KEY = "ms_layout_settings";
-
     let   MS_COLS         = 5;
     const MS_BUFFER       = 4;
     const MS_PAGE_SIZE    = 80;
     const MS_API_BASE     = "https://discord.com/api/v10";
     const MS_IDB_NAME     = "dmt_cache";
     const MS_IDB_VER      = 2;
-
     const MS_SCAN_ITEM_CAP = 6666;
 
     function _getCtx() {
@@ -33768,7 +32410,6 @@ if (type === "warn" && scanLimit !== null) {
         top:    Number.isFinite(raw.top)    ? raw.top    : null,
         width:  Number.isFinite(raw.width)  ? raw.width  : null,
         height: Number.isFinite(raw.height) ? raw.height : null,
-
         lastScopeKind: (raw.lastScopeKind === "guild" || raw.lastScopeKind === "guild-channel")
           ? raw.lastScopeKind : null,
       };
@@ -33791,37 +32432,29 @@ if (type === "warn" && scanLimit !== null) {
     };
     let _msNoticeTimer  = null;
     let _msToken        = null;
-
     let _msUserId       = null;
     let _msUserIdToken  = null;
     let _msOwnerPhEl    = null;
     let _msScanAbort    = false;
     let _msPanelEl      = null;
-
     let _msPanelResizeObs = null;
     let _msNavDebounce  = null;
     let _msOnUrlChange  = null;
-
     let panelEsc = null;
     let _msGridItems    = [];
     let _msGridCursor   = null;
     let _msGridAll      = false;
-
     let _msLoadMoreLoading = false;
     let _msGridFilter   = "all";
     let _msChannelFilter = "all";
     let _msAuthorTypeFilter = "all";
     let _msPinnedOnly   = false;
     let _msContentFilter = "";
-
     let _msMentionsFilter = "all";
-
     let _msMentionsUserQuery = "";
-
     let _msGridScope    = null;
     let _msGridRendered = new Map();
     let _msScrollRaf    = null;
-
     const MS_SCAN_REFRESH_MIN_MS = 1500;
     let _msScanRefreshTimer = null;
     let _msScanRefreshLast  = 0;
@@ -33871,16 +32504,13 @@ if (type === "warn" && scanLimit !== null) {
     let _msCustomStart = null;
     let _msCustomEnd   = null;
     let _msGridLoading = false;
-
     let _msDocked          = false;
     let _msDockSide        = null;
     let _msDockTabEl       = null;
     let _msDockPeeked      = false;
     let _msDockRetractTimer = null;
     let _msDockSnapshot    = null;
-
     let _msDockResizeHandler = null;
-
     let _msLayoutSaveTimer = null;
 
     let _msIdbInstance = null;
@@ -33892,7 +32522,6 @@ if (type === "warn" && scanLimit !== null) {
         const req = indexedDB.open(MS_IDB_NAME, MS_IDB_VER);
         req.onupgradeneeded = e => {
           const db = e.target.result;
-
           if (!db.objectStoreNames.contains("messages")) {
             const s = db.createObjectStore("messages", { keyPath: "id" });
             s.createIndex("scope",    "scope",               { unique: false });
@@ -33902,7 +32531,6 @@ if (type === "warn" && scanLimit !== null) {
           if (!db.objectStoreNames.contains("sync_meta")) {
             db.createObjectStore("sync_meta", { keyPath: "scope_key" });
           }
-
           if (!db.objectStoreNames.contains("media_items")) {
             const ms = db.createObjectStore("media_items", { keyPath: "url" });
             ms.createIndex("scope",         "scope",                  { unique: false });
@@ -33918,14 +32546,12 @@ if (type === "warn" && scanLimit !== null) {
             db.createObjectStore("media_stats", { keyPath: "scope_key" });
           }
         };
-
         req.onblocked = () => {
           DEBUG && console.warn("[Mosaic] IDB open blocked — 其他分頁仍持有舊版連線");
         };
         req.onsuccess = e => { _msIdbInstance = e.target.result; resolve(_msIdbInstance); };
         req.onerror   = e => {
           DEBUG && console.warn("[Mosaic] IDB open failed:", e.target.error);
-
           _msIdbReady = null;
           reject(e.target.error);
         };
@@ -33946,14 +32572,11 @@ if (type === "warn" && scanLimit !== null) {
         timestamp:    msg.timestamp,
         channel_id:   msg.channel_id,
         guild_id:     msg.guild_id || null,
-
         scope:        msg.guild_id ? ("g:" + msg.guild_id) : ("c:" + msg.channel_id),
         author_id:    msg.author?.id   || "",
         author_name:  msg.author?.global_name || msg.author?.username || "",
-
         author_type:  msg.webhook_id ? "webhook" : (msg.author?.bot ? "bot" : "user"),
         pinned:       !!msg.pinned,
-
         content:      msg.content || "",
         mentions:     (msg.mentions || []).map(u => ({ id: u.id, name: u.global_name || u.username || "" })),
       };
@@ -33976,7 +32599,6 @@ if (type === "warn" && scanLimit !== null) {
         let type = null;
         if (ct.startsWith("image/"))      type = ct.includes("gif") ? "gif" : "image";
         else if (ct.startsWith("video/")) type = "video";
-
         if (!type) type = _msTypeFromExt(att.url);
         if (type) items.push(_msSlimMedia(msg, att, type));
       }
@@ -33988,7 +32610,6 @@ if (type === "warn" && scanLimit !== null) {
           return /^(youtube\.com|youtu\.be|bilibili\.com|tiktok\.com|twitch\.tv|twitter\.com|x\.com|vt\.tiktok\.com)$/.test(host);
         } catch (_) { return false; }
       };
-
       const _msIsGifCdnUrl = url => {
         if (!url) return false;
         try {
@@ -34002,24 +32623,19 @@ if (type === "warn" && scanLimit !== null) {
           const proxy = emb.thumbnail?.proxy_url || emb.url;
           items.push(_msSlimMedia(msg, { url: emb.url, proxy_url: proxy, width: emb.thumbnail?.width || 0, height: emb.thumbnail?.height || 0, filename: "" }, "image"));
         } else if (emb.type === "gifv") {
-
           const videoUrl   = emb.video?.url;
           const videoProxy = emb.video?.proxy_url || videoUrl;
           if (videoUrl) {
             items.push(_msSlimMedia(msg, { url: videoUrl, proxy_url: videoProxy, width: emb.video?.width || 0, height: emb.video?.height || 0, filename: "" }, "gif"));
           } else if (_msIsGifCdnUrl(emb.url)) {
-
             items.push(_msSlimMedia(msg, { url: emb.url, proxy_url: emb.url, width: 0, height: 0, filename: "" }, "gif"));
           } else if (emb.thumbnail?.url) {
-
             items.push(_msSlimMedia(msg, { url: emb.thumbnail.url, proxy_url: emb.thumbnail.proxy_url || emb.thumbnail.url, width: emb.thumbnail.width || 0, height: emb.thumbnail.height || 0, filename: "" }, "image"));
           }
         } else if (emb.type === "video" && emb.video?.url) {
-
           if (_msIsNoPreviewDomain(emb.url || emb.video?.url)) continue;
           items.push(_msSlimMedia(msg, { url: emb.video.url, proxy_url: emb.video.proxy_url || emb.video.url, width: emb.video.width || 0, height: emb.video.height || 0, filename: "" }, "video"));
         } else if (emb.type === "rich" && emb.thumbnail?.url) {
-
           if (_msIsNoPreviewDomain(emb.url)) continue;
           items.push(_msSlimMedia(msg, { url: emb.thumbnail.url, proxy_url: emb.thumbnail.proxy_url || emb.thumbnail.url, width: emb.thumbnail.width || 0, height: emb.thumbnail.height || 0, filename: "" }, "image"));
         }
@@ -34097,7 +32713,6 @@ if (type === "warn" && scanLimit !== null) {
       const nowFav = !_msFavIds.has(item.url);
       if (nowFav) _msFavIds.add(item.url); else _msFavIds.delete(item.url);
       _msSaveFavs();
-
       if (nowFav) _msWriteItems([item], item.scope).catch(() => {});
       return nowFav;
     }
@@ -34145,7 +32760,6 @@ if (type === "warn" && scanLimit !== null) {
       const db = await _msIdbOpen();
       await new Promise((res, rej) => {
         const tx = db.transaction(["media_items","media_stats","media_sync"], "readwrite");
-
         const idx = tx.objectStore("media_items").index("scope");
         const r   = idx.openCursor(IDBKeyRange.only(scope));
         r.onsuccess = e => { const c = e.target.result; if (c) { c.delete(); c.continue(); } };
@@ -34241,14 +32855,12 @@ if (type === "warn" && scanLimit !== null) {
           const req   = idx.openCursor(range, "prev");
           const items = [];
           let skipped = !cursorPos;
-
           const contentQ  = contentFilter ? contentFilter.toLowerCase() : "";
           const mentionQ  = mentionsUserQuery ? mentionsUserQuery.toLowerCase() : "";
           req.onsuccess = e => {
             const cur = e.target.result;
             if (!cur || items.length >= pageSize) { resolve(items); return; }
             const v = cur.value;
-
             if (!skipped && cursorPos) {
               if (v.timestamp === cursorPos[1]) {
                 if (v.url === cursorPos[2]) skipped = true;
@@ -34259,12 +32871,9 @@ if (type === "warn" && scanLimit !== null) {
             }
             const typeOk   = filter === "all" || v.media_type === filter;
             const chanOk   = !chanFilter || chanFilter === "all" || v.channel_id === chanFilter;
-
             const authorOk = !authorTypeFilter || authorTypeFilter === "all" || v.author_type === authorTypeFilter;
             const pinnedOk = !pinnedOnly || v.pinned === true;
-
             const contentOk = !contentQ || (v.content || "").toLowerCase().includes(contentQ);
-
             const mentionsOk = !mentionsFilter || mentionsFilter === "all" || (mentionsFilter === "specific"
               ? (!mentionQ || (Array.isArray(v.mentions) && v.mentions.some(m => (m.name || "").toLowerCase().includes(mentionQ))))
               : (Array.isArray(v.mentions) && (mentionsFilter === "has" ? v.mentions.length > 0 : v.mentions.length === 0)));
@@ -34371,11 +32980,9 @@ if (type === "warn" && scanLimit !== null) {
 
     async function _msFetchPage(endpoint, offset, minId, maxId, channelId) {
       const token = await _msEnsureToken();
-
       let url = `${MS_API_BASE}/${endpoint}/messages/search?has=image&has=video&has=file&has=sound&limit=25&offset=${offset}&include_nsfw=true`;
       if (minId) url += `&min_id=${minId}`;
       if (maxId) url += `&max_id=${maxId}`;
-
       if (channelId) url += `&channel_id=${channelId}`;
       return new Promise((resolve, reject) => {
         GM_xmlhttpRequest({
@@ -34389,14 +32996,12 @@ if (type === "warn" && scanLimit !== null) {
             } else if (r.status === 202) {
               resolve({ status: 202 });
             } else if (r.status === 400) {
-
               resolve({ status: 400, body: r.responseText });
             } else if (r.status === 429) {
               let ra = 5;
               try { ra = JSON.parse(r.responseText).retry_after || 5; } catch (_) {}
               resolve({ status: 429, retry_after: ra });
             } else if (r.status === 403) {
-
               resolve({ status: 403, body: r.responseText });
             } else {
               reject(new Error("HTTP " + r.status));
@@ -34411,10 +33016,8 @@ if (type === "warn" && scanLimit !== null) {
 
     async function _msFullScan(scope, scopeType, opts) {
       const force = !!(opts && opts.force);
-
       if (!(await _msCheckCacheOwner(scope))) return;
       await _msStampScope(scope);
-
       const isGuild    = scopeType === "guild" || scopeType === "guild-channel";
       const parsedGc   = scopeType === "guild-channel" ? _msParseScope(scope) : null;
       const id         = parsedGc ? parsedGc.guildId : scope.slice(2);
@@ -34424,7 +33027,6 @@ if (type === "warn" && scanLimit !== null) {
       let minId = null, maxId = null;
       let _msScanRangeStart = null;
       const { sync: _msPrevSync, stats: _msPrevStats } = await _msGetStats(scope);
-
       const _msRangeSync = force ? null : _msPrevSync;
       if (_msRangeKey === "custom") {
         if (_msCustomStart) { minId = _msTimestampToSnowflake(_msCustomStart.getTime()); _msScanRangeStart = _msCustomStart.getTime(); }
@@ -34520,17 +33122,14 @@ if (type === "warn" && scanLimit !== null) {
           continue;
         }
         if (res.status === 400) {
-
           if (_msScanState.scanned > 0) {
             _msScanState.phase = "complete";
             await _msWriteSyncMeta(scope, { scanned_count: _msScanState.scanned, last_scan_at: new Date().toISOString(), newest_timestamp: newestTs, is_complete: false });
           } else {
             _msScanState.phase = "error";
-
             let code = null;
             try { code = JSON.parse(res.body || "{}").code; } catch (_) {}
             DEBUG && console.warn("[Mosaic] HTTP 400 raw body:", res.body);
-
             const detail = code != null ? ` (code ${code})` : "";
             const tail = code === 50024
               ? (tOr("ms_err_channel_type", "This channel type doesn't support Discord's search API (commonly threads or voice-channel text chat) — switching to Server scope can often work around this"))
@@ -34543,13 +33142,10 @@ if (type === "warn" && scanLimit !== null) {
         }
         if (res.status === 403) {
           _msScanState.phase = "error";
-
           let code = null;
           try { code = JSON.parse(res.body || "{}").code; } catch (_) {}
           DEBUG && console.warn("[Mosaic] HTTP 403 raw body:", res.body);
-
           const detail = code != null ? ` (code ${code})` : "";
-
           const scopeHint = (scopeType === "guild-channel" && code === 50001)
             ? " " + (tOr("ms_err_forbidden_thread_hint", "— common causes: threads/forum posts (try the parent channel), or an NSFW channel blocked by your Discord account's age-restricted content setting or Discord's own search limits (Server scope may help)"))
             : "";
@@ -34568,12 +33164,10 @@ if (type === "warn" && scanLimit !== null) {
           _msScanState.scanned += mediaItems.length;
           if (!newestTs || mediaItems[0].timestamp > newestTs) newestTs = mediaItems[0].timestamp;
         }
-
         if (msgs.length) oldestIdInWindow = msgs[msgs.length - 1].id;
 
         _msScanState.offset += 25;
         _msUpdateStatusBar(); _msUpdateProgressBar();
-
         if (_msPanelEl && _msGridScope === scope) _msScheduleScanRefresh(false);
 
         if (_msScanState.offset >= MS_OFFSET_WINDOW_LIMIT
@@ -34589,7 +33183,6 @@ if (type === "warn" && scanLimit !== null) {
 
         if (_msScanState.offset >= (_msScanState.total || 0) || msgs.length === 0) {
           _msScanState.phase = "complete";
-
           const _msPrevOldestMs = _msPrevSync?.oldest_scanned_ts ? new Date(_msPrevSync.oldest_scanned_ts).getTime() : null;
           const _msNewOldestMs  = _msScanRangeStart != null
             ? (_msPrevOldestMs !== null ? Math.min(_msScanRangeStart, _msPrevOldestMs) : _msScanRangeStart)
@@ -34599,7 +33192,6 @@ if (type === "warn" && scanLimit !== null) {
             last_scan_at: new Date().toISOString(), newest_timestamp: newestTs, is_complete: true,
             oldest_scanned_ts: _msNewOldestMs != null ? new Date(_msNewOldestMs).toISOString() : null,
           });
-
           const { stats: _msAfterStats } = await _msGetStats(scope);
           const _msAdded = Math.max(0, (_msAfterStats?.total_count ?? 0) - (_msPrevStats?.total_count ?? 0));
           _msSetScanNotice(_msAdded > 0
@@ -34614,7 +33206,6 @@ if (type === "warn" && scanLimit !== null) {
         }
         await _msSleep(MS_SCAN_DELAY);
       }
-
       if (_msScanAbort) await _msWriteIncompleteSyncMeta(scope, oldestIdInWindow, newestTs, _msPrevSync);
       _msScanState.phase = "idle";
       _msUpdateStatusBar(); _msUpdateScanBtn();
@@ -34655,11 +33246,9 @@ if (type === "warn" && scanLimit !== null) {
         if (!cid) return null;
         const a = document.querySelector(`a[href*="/${cid}"]`);
         if (!a) return null;
-
         const li = a.closest("li[data-dnd-name]");
         const dndName = li?.getAttribute("data-dnd-name")?.trim();
         if (dndName) return dndName;
-
         const nameEl = a.querySelector('[class*="name_"]:not([class*="hiddenVisually"])');
         const txt = nameEl?.textContent?.trim();
         if (txt) return txt;
@@ -34680,7 +33269,6 @@ if (type === "warn" && scanLimit !== null) {
             onerror: () => reject(new Error("network error")),
           });
         });
-
         if (res.status !== 200) { boundedMapSet(_msChanNameCache, channelId, null, 500); return null; }
         const name = JSON.parse(res.responseText)?.name || null;
         boundedMapSet(_msChanNameCache, channelId, name, 500);
@@ -34719,7 +33307,6 @@ if (type === "warn" && scanLimit !== null) {
       optAll.value = "all";
       optAll.textContent = tOr("ms_chan_filter_all", "All channels");
       _msChanFilterSelEl.appendChild(optAll);
-
       const unresolved = [];
       [...counts.entries()].sort((a, b) => b[1] - a[1]).forEach(([cid, cnt]) => {
         const o = document.createElement("option");
@@ -34730,7 +33317,6 @@ if (type === "warn" && scanLimit !== null) {
         if (!name) unresolved.push(cid);
         _msChanFilterSelEl.appendChild(o);
       });
-
       const stillExists = [...counts.keys()].includes(prevValue);
       _msChanFilterSelEl.value = stillExists ? prevValue : "all";
       _msChannelFilter = _msChanFilterSelEl.value;
@@ -34758,19 +33344,16 @@ if (type === "warn" && scanLimit !== null) {
         const text = statusDetail
           ? `${base}  ·  ${statusDetail}`
           : `${tOr("ms_scanning", "Scanning")}… ${base}`;
-
         _msStatusBarEl.innerHTML = "";
         if (phase === "scanning") {
           const dot = document.createElement("span");
           dot.className = "ms-pulse-dot";
           _msStatusBarEl.appendChild(dot);
         }
-
         _msStatusBarEl.appendChild(document.createTextNode(text));
         return;
       }
       if (phase === "error") { _msStatusBarEl.textContent = "⚠️ " + error; return; }
-
       _msGetStats(_msGridScope || "").then(({ stats, sync }) => {
         if (!_msStatusBarEl) return;
         const total   = stats?.total_count ?? 0;
@@ -34810,10 +33393,8 @@ if (type === "warn" && scanLimit !== null) {
       if      (phase === "scanning") { icon = "pause";   label = tOr("ms_btn_pause", "Pause"); }
       else if (phase === "paused")   { icon = "play";    label = tOr("ms_btn_resume", "Resume"); }
       else                           { icon = "refresh"; label = tOr("ms_btn_scan", "Scan"); }
-
       const key = icon + "|" + label;
       if (_msScanBtnEl._msKey !== key) { _msScanBtnEl._msKey = key; _msSetBtnContent(_msScanBtnEl, icon, label, 14); }
-
       if (_msStopBtnEl) _msStopBtnEl.style.display = (phase === "scanning" || phase === "paused") ? "inline-flex" : "none";
     }
 
@@ -34843,7 +33424,6 @@ if (type === "warn" && scanLimit !== null) {
         });
       } catch (err) {
         DEBUG && console.warn("[Mosaic] _msPersistRefresh:", err);
-
       }
     }
 
@@ -34873,7 +33453,6 @@ if (type === "warn" && scanLimit !== null) {
     function _msRefreshMediaUrl(item) {
       if (item._msDead) return Promise.resolve(false);
       if (item._msRefreshPromise) return item._msRefreshPromise;
-
       const checkUrl = item.proxy_url || item.url;
       if (!_msIsDiscordCdn(checkUrl)) {
         item._msDead = true;
@@ -34883,7 +33462,6 @@ if (type === "warn" && scanLimit !== null) {
       }
       item._msRetryCount = (item._msRetryCount || 0) + 1;
       if (item._msRetryCount > 2) {
-
         item._msDead = true;
         item._msRefreshFail = "capped";
         DEBUG && console.log("[Mosaic][Refresh] 失敗", { reason: "capped", msg_id: item.msg_id, retry: item._msRetryCount });
@@ -34893,11 +33471,9 @@ if (type === "warn" && scanLimit !== null) {
         await _msAcquireRefreshSlot();
         try {
           const token    = await _msEnsureToken();
-
           const endpoint = `${MS_API_BASE}/channels/${item.channel_id}/messages?around=${item.msg_id}&limit=5`;
           let msg = null;
           let gotOk = false;
-
           for (let attempt = 0; attempt < 3 && !msg; attempt++) {
             const res = await new Promise((resolve, reject) => {
               GM_xmlhttpRequest({
@@ -34929,7 +33505,6 @@ if (type === "warn" && scanLimit !== null) {
             return false;
           }
           const target    = _msStripQuery(item.proxy_url || item.url);
-
           const candidates = _msExtractMedia(msg);
           const fresh       = candidates.find(m => _msStripQuery(m.proxy_url || m.url) === target);
           if (!fresh) {
@@ -34945,10 +33520,8 @@ if (type === "warn" && scanLimit !== null) {
           const oldUrl   = item.url;
           item.url       = fresh.url;
           item.proxy_url = fresh.proxy_url;
-
           item._msRetryCount = 0;
           item._msRefreshFail = null;
-
           DEBUG && console.log("[Mosaic][Refresh] 成功", {
             msg_id: item.msg_id,
             sig: { url: _msHasSig(fresh.url), proxy_url: _msHasSig(fresh.proxy_url) },
@@ -34973,7 +33546,6 @@ if (type === "warn" && scanLimit !== null) {
       const raw = item.url || "";
       if (!_msIsDiscordCdn(item.proxy_url || raw)) return raw;
       if (_msHasSig(raw)) return raw;
-
       const px = (item.proxy_url || "")
         .replace(/([?&])(width|height)=\d+/g, "$1")
         .replace(/&{2,}/g, "&")
@@ -34991,7 +33563,6 @@ if (type === "warn" && scanLimit !== null) {
       icon.textContent = isExternal ? "🔗" : (isUnsupported ? "⚠️" : "🚫");
       const label = document.createElement("div");
       label.className = "ms-dead-label";
-
       label.textContent = isExternal
         ? (tOr("ms_external_cant_embed", "Can't embed — file may still exist"))
         : isUnsupported
@@ -35000,12 +33571,10 @@ if (type === "warn" && scanLimit !== null) {
       ph.appendChild(icon);
       ph.appendChild(label);
       if (size === "full") {
-
         ph.style.cssText    = "position:static;inset:auto;z-index:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:transparent;color:#72767d;";
         icon.style.cssText  = "font-size:48px;opacity:0.6;";
         label.style.cssText = "font-size:13px;";
         if (!isExternal && !isUnsupported && typeof onJump === "function") {
-
           const jumpLink = document.createElement("button");
           jumpLink.type = "button";
           jumpLink.textContent = (tOr("ms_btn_jump", "Jump to message")) + " ↗";
@@ -35017,7 +33586,6 @@ if (type === "warn" && scanLimit !== null) {
           link.href = _msPreferredMediaUrl(item);
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-
           link.textContent = tOr("ms_open_original", "Open original link ↗");
           link.style.cssText = "color:#5865f2;font-size:12px;text-decoration:underline;cursor:pointer;";
           link.addEventListener("click", e => e.stopPropagation());
@@ -35049,7 +33617,6 @@ if (type === "warn" && scanLimit !== null) {
         img.decoding   = "async";
         img.alt = item.filename || "";
         img.style.cssText = "width:100%;height:100%;object-fit:cover;transition:opacity 0.2s;";
-
         const _msSetThumbSrc = () => {
           const base = item.proxy_url || item.url;
           img.src = base.includes("?") ? base + `&width=${MS_CELL_W}&height=${MS_CELL_H}` : base + `?width=${MS_CELL_W}&height=${MS_CELL_H}`;
@@ -35078,15 +33645,12 @@ if (type === "warn" && scanLimit !== null) {
 
       const hover = document.createElement("div");
       hover.className = "ms-hover-info";
-
       if (item.author_name) {
         const author = document.createElement("span");
         author.className = "ms-author";
-
         author.textContent = "@" + item.author_name;
         hover.appendChild(author);
       }
-
       const _msChName = item.channel_id ? (_msGetChannelName(item.channel_id) || item.channel_id) : null;
       if (_msChName) {
         const chEl = document.createElement("span");
@@ -35094,7 +33658,6 @@ if (type === "warn" && scanLimit !== null) {
         chEl.textContent = "# " + _msChName;
         hover.appendChild(chEl);
       }
-
       const date = document.createElement("span");
       date.className   = "ms-date";
       date.textContent = _msFmtDate(item.timestamp);
@@ -35113,7 +33676,6 @@ if (type === "warn" && scanLimit !== null) {
         favBtn.innerHTML = nowFav ? _MS_SVG_HEART_FULL : _MS_SVG_HEART_EMPTY;
         favBtn.title = nowFav ? tOr("ms_fav_remove", "Remove bookmark") : tOr("ms_fav_add", "Bookmark");
         _msUpdateFavsTabLabel?.();
-
         if (_msActiveTab === "favs" && !nowFav) _msRenderFavsGrid().catch(() => {});
       });
       cell.appendChild(favBtn);
@@ -35136,12 +33698,10 @@ if (type === "warn" && scanLimit !== null) {
 
       const jumpCorner = document.createElement("a");
       jumpCorner.className = "ms-cell-jump";
-
       const gid = item.guild_id
           || _msParseScope(item.scope)?.guildId
           || _getCtx()?.guildId
           || "@me";
-
       jumpCorner.href  = `/channels/${gid}/${item.channel_id}/${item.msg_id}`;
       jumpCorner.title = tOr("ms_btn_jump", "Jump to message");
       jumpCorner.addEventListener("click", e => {
@@ -35149,7 +33709,6 @@ if (type === "warn" && scanLimit !== null) {
         e.stopPropagation();
         _msJumpToMsg(gid, item.channel_id, item.msg_id);
       });
-
       jumpCorner.style.cssText = [
         "position:absolute","bottom:0","right:0",
         "width:0","height:0",
@@ -35157,7 +33716,6 @@ if (type === "warn" && scanLimit !== null) {
         "border-left:26px solid transparent",
         "cursor:pointer",
       ].join(";");
-
       const jumpIcon = document.createElement("span");
       jumpIcon.textContent = "↗";
       jumpIcon.style.cssText = "position:absolute;bottom:-24px;right:2px;font-size:10px;color:#fff;line-height:1;pointer-events:none;";
@@ -35168,7 +33726,6 @@ if (type === "warn" && scanLimit !== null) {
 
       cell.addEventListener("mousedown", (ev) => { if (ev.shiftKey && _msSelMode) ev.preventDefault(); });
       cell.addEventListener("click", (ev) => {
-
         if (_msActiveTab === "media" && (_msSelMode || ev.ctrlKey || ev.metaKey)) {
           if (!_msSelMode) _msSelSetMode(true);
           _msSelToggle(item, ev.shiftKey);
@@ -35176,19 +33733,16 @@ if (type === "warn" && scanLimit !== null) {
           _msSelRenderBar();
           return;
         }
-
         const srcList = _msActiveTab === "favs" ? _msFavItems : _msGridItems;
         const realIdx = srcList.indexOf(item);
         _msLightbox(srcList, realIdx >= 0 ? realIdx : idx);
       });
-
       if (_msActiveTab === "media" && _msSelMap.size) _msSelApplyCell(cell, item);
       return cell;
     }
 
     function _msRenderGrid() {
       if (!_msGridContEl || _msActiveTab !== "media") return;
-
       if (_msSelMap.size && _msSelSyncScope()) { _msSelRefreshCells(); _msSelRenderBar(); }
       const items     = _msGridItems;
       const totalRows = Math.ceil(items.length / MS_COLS);
@@ -35210,7 +33764,6 @@ if (type === "warn" && scanLimit !== null) {
       for (const [i, el] of _msGridRendered) {
         if (!items[i] || el._msUrl !== items[i].url) { el.remove(); _msGridRendered.delete(i); }
       }
-
       for (const i of visSet) {
         if (!_msGridRendered.has(i) && items[i]) {
           const cell = _msBuildCell(items[i], i);
@@ -35219,7 +33772,6 @@ if (type === "warn" && scanLimit !== null) {
           _msGridRendered.set(i, cell);
         }
       }
-
       for (const [i, el] of _msGridRendered) {
         if (!visSet.has(i)) { el.remove(); _msGridRendered.delete(i); }
       }
@@ -35263,7 +33815,6 @@ if (type === "warn" && scanLimit !== null) {
       const preserve = !!(opts && opts.preserve);
       if (!_msGridScope || !_msGridContEl) return;
       if (_msGridLoading) {
-
         if (preserve) _msReloadQueuedPreserve = true; else _msReloadQueuedFull = true;
         return;
       }
@@ -35272,7 +33823,6 @@ if (type === "warn" && scanLimit !== null) {
       const scopeAtStart = _msGridScope;
       let rerun = false;
       try {
-
         if (_msOwnerPhEl) { _msOwnerPhEl.remove(); _msOwnerPhEl = null; }
         const ownerOk = await _msCheckCacheOwner(scopeAtStart);
         if (!_msGridContEl) return;
@@ -35293,7 +33843,6 @@ if (type === "warn" && scanLimit !== null) {
         }
         const want  = preserve ? Math.max(MS_PAGE_SIZE, _msGridItems.length) : MS_PAGE_SIZE;
         const items = await _msReadPage(scopeAtStart, _msGridFilter, null, want, _msChannelFilter, _msAuthorTypeFilter, _msPinnedOnly, _msContentFilter, _msMentionsFilter, _msMentionsUserQuery);
-
         if (!_msGridContEl) return;
         if (_msGridScope !== scopeAtStart) { rerun = true; return; }
         _msGridItems   = items;
@@ -35339,7 +33888,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     async function _msLoadMoreItems() {
-
       if (_msLoadMoreLoading || _msGridAll || !_msGridScope || !_msGridCursor) return;
       _msLoadMoreLoading = true;
       const scopeAtStart  = _msGridScope;
@@ -35354,7 +33902,6 @@ if (type === "warn" && scanLimit !== null) {
         _msRenderGrid();
       } finally {
         _msLoadMoreLoading = false;
-
         if (_msRefreshAfterMore) { _msRefreshAfterMore = false; _msReloadGrid({ preserve: true }).catch(() => {}); }
         else _msCheckLoadMore();
       }
@@ -35402,7 +33949,6 @@ if (type === "warn" && scanLimit !== null) {
       }
       return svg;
     }
-
     function _msSetBtnContent(btn, icon, label, size) {
       btn.textContent = "";
       btn.appendChild(_msIcon(icon, size));
@@ -35449,7 +33995,6 @@ if (type === "warn" && scanLimit !== null) {
         return (x.hostname === "cdn.discordapp.com" || x.hostname === "media.discordapp.net") && x.pathname.startsWith("/attachments/");
       } catch (_) { return false; }
     }
-
     function _msBulkNeedsRefresh(u) {
       try {
         const ex = new URL(u).searchParams.get("ex");
@@ -35469,7 +34014,6 @@ if (type === "warn" && scanLimit !== null) {
       }
       return (_msCrcTab = t);
     }
-
     async function _msCrc32Blob(blob) {
       const T = _msCrcTable();
       let crc = 0xFFFFFFFF;
@@ -35518,7 +34062,6 @@ if (type === "warn" && scanLimit !== null) {
       v.setUint32(12, cdSize, true);    v.setUint32(16, cdOffset, true); v.setUint16(20, 0, true);
       return b;
     }
-
     function _msZipBuild(entries) {
       const enc = new TextEncoder();
       const parts = [], central = [];
@@ -35553,7 +34096,6 @@ if (type === "warn" && scanLimit !== null) {
       for (const k in map) if (c.startsWith(k)) return map[k];
       return mediaType === "gif" ? "gif" : mediaType === "video" ? "mp4" : "png";
     }
-
     function _msBulkEntryName(run, item, ct) {
       const seq = (run.nameSeq.get(item.msg_id) || 0) + 1;
       run.nameSeq.set(item.msg_id, seq);
@@ -35623,7 +34165,6 @@ if (type === "warn" && scanLimit !== null) {
             const arr = JSON.parse(r.text).refreshed_urls || [];
             const map = new Map();
             for (const x of arr) if (x && x.original && x.refreshed) map.set(x.original, x.refreshed);
-
             if (map.size < urls.length && arr.length === urls.length) {
               arr.forEach((x, i) => { if (x && x.refreshed && !map.has(urls[i])) map.set(urls[i], x.refreshed); });
             }
@@ -35657,7 +34198,6 @@ if (type === "warn" && scanLimit !== null) {
           const fresh = map && map.get(it.url);
           if (fresh) { run.urlOf.set(it, fresh); continue; }
           if (map) continue;
-
           try { if (await _msRefreshMediaUrl(it)) run.urlOf.set(it, _msPreferredMediaUrl(it)); } catch (_) {}
         }
         run.refreshDone = Math.min(need.length, i + chunk.length);
@@ -35669,7 +34209,6 @@ if (type === "warn" && scanLimit !== null) {
     async function _msBulkDownloadOne(run, item) {
       const primary = run.urlOf.get(item) || _msPreferredMediaUrl(item);
       const cands = [primary];
-
       if (!run.urlOf.has(item) && item.proxy_url && item.proxy_url !== primary) cands.push(item.proxy_url);
       let reason = "unknown";
       for (const url of cands) {
@@ -35709,7 +34248,6 @@ if (type === "warn" && scanLimit !== null) {
       const crc = await _msCrc32Blob(blob);
       const name = _msBulkEntryName(run, item, ct);
       const p = run.part;
-
       if (p.entries.length && (p.bytes + blob.size > MS_BULK_ZIP_MAX_BYTES || p.entries.length >= MS_BULK_ZIP_MAX_FILES)) {
         _msBulkFlushPart(run);
       }
@@ -35746,7 +34284,6 @@ if (type === "warn" && scanLimit !== null) {
                 run.failed.push({ item, reason: r.reason }); run.failCount++;
               }
               _msBulkNotify(run);
-
               if (!_msPanelEl || !_msPanelEl.isConnected) _msBulkCancel(run);
             }
           };
@@ -35815,7 +34352,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _msBulkRender(run) {
-
       if (!_msPanelEl || !_msPanelEl.isConnected) { _msBulkCancel(run); _msBulkCardEl = null; return; }
       if (!_msBulkCardEl || !_msBulkCardEl.isConnected || run !== _msBulkRun) return;
       const { x, msg, track, fill, detail, btns } = _msBulkCardEl._ref;
@@ -35929,7 +34465,6 @@ if (type === "warn" && scanLimit !== null) {
       if (_msSelMap.size && _msSelScope !== _msGridScope) { _msSelClear(); return true; }
       return false;
     }
-
     function _msSelEnsureScope() {
       if (!_msSelMap.size) _msSelScope = _msGridScope; else _msSelSyncScope();
     }
@@ -36080,7 +34615,6 @@ if (type === "warn" && scanLimit !== null) {
         return b;
       };
       mk(tOr("ms_sel_all_loaded", "All loaded"), () => { _msSelectAllLoaded(); _msSelRefreshCells(); _msSelRenderBar(); });
-
       const allMatch = mk(tOr("ms_sel_all_match", "All matching filters"), async () => {
         if (bar._busy) return;
         bar._busy = true;
@@ -36099,7 +34633,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _msJumpToMsg(guildId, channelId, msgId) {
-
       const safeGid = (guildId && guildId !== "@me") ? guildId : (_getCtx()?.guildId || "@me");
       const path    = `/channels/${safeGid}/${channelId}/${msgId}`;
       const fullUrl = "https://discord.com" + path;
@@ -36155,14 +34688,12 @@ if (type === "warn" && scanLimit !== null) {
     function _msLbGiveUp(item) {
       if (item._msLbBlob) { URL.revokeObjectURL(item._msLbBlob); item._msLbBlob = null; }
       item._msLbStage = 2;
-
       if (!_msIsDiscordCdn(item.proxy_url || item.url)) item._msExternalFail = true;
       item._msDead = true;
     }
 
     function _msFetchExternalBlob(item) {
       if (item._msLbPending) return item._msLbPending;
-
       const reqUrl   = _msPreferredMediaUrl(item);
       const shortUrl = reqUrl.slice(0, 80);
       item._msLbPending = new Promise(resolve => {
@@ -36199,7 +34730,6 @@ if (type === "warn" && scanLimit !== null) {
       const hdr = document.createElement("div");
       hdr.style.cssText = "display:flex;align-items:center;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,0.08);gap:8px;flex-shrink:0;";
       const prevBtn = document.createElement("button");
-
       prevBtn.appendChild(_msIcon("chevLeft", 20));
       prevBtn.title = "Previous (←)";
       prevBtn.style.cssText = "background:rgba(255,255,255,0.1);border:none;color:#fff;padding:6px 12px;border-radius:6px;cursor:pointer;line-height:1;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;";
@@ -36209,7 +34739,6 @@ if (type === "warn" && scanLimit !== null) {
       nextBtn.appendChild(_msIcon("chevRight", 20));
       nextBtn.title = "Next (→)";
       nextBtn.style.cssText = prevBtn.style.cssText;
-
       const lbCloseBtn = document.createElement("button");
       lbCloseBtn.appendChild(_msIcon("close", 16));
       lbCloseBtn.title = "Close (ESC)";
@@ -36242,19 +34771,14 @@ if (type === "warn" && scanLimit !== null) {
       const render = idx => {
         cur = Math.max(0, Math.min(idx, items.length - 1));
         const item = items[cur];
-
         fnEl.textContent = `🖼 ${item.filename || item.url.split("/").pop().split("?")[0]}  (${cur+1}/${items.length})`;
         mediaArea.replaceChildren();
-
         const _lbIsExt    = !_msIsDiscordCdn(item.proxy_url || item.url);
         const _lbStage    = item._msLbStage || 0;
-
         const _lbShowDead = !item._msLbBlob && _lbStage >= 2;
-
         let _lbIsGifFile = false;
         try { _lbIsGifFile = /\.gif$/i.test(new URL(item.url).pathname); } catch (_) {}
         const _lbUseVideo = item.media_type === "video" || (item.media_type === "gif" && !_lbIsGifFile);
-
         const onMediaError = () => {
           if (closed) return;
           const _lbRerender = () => { if (!closed && items[cur] === item) render(cur); };
@@ -36268,14 +34792,11 @@ if (type === "warn" && scanLimit !== null) {
           };
           if (_lbStage !== 0) { _msLbGiveUp(item); _lbRerender(); return; }
           if (_lbIsExt) { _lbToBlob(); return; }
-
           if (item._msLbRefreshed) {
             if (!_msHasSig(_msPreferredMediaUrl(item))) { _msLbGiveUp(item); _lbRerender(); return; }
             item._msLbErrKind = "unsupported"; _lbToBlob(); return;
           }
-
           if (_MS_LB_DET_FAILS.has(item._msRefreshFail)) { _msLbGiveUp(item); _lbRerender(); return; }
-
           item._msDead = false;
           _msRefreshMediaUrl(item).then(ok => {
             if (closed) return;
@@ -36285,15 +34806,12 @@ if (type === "warn" && scanLimit !== null) {
           });
         };
         if (item._msLbPending && !item._msLbBlob) {
-
           const wait = document.createElement("div");
           wait.style.cssText = "opacity:0.6;color:#72767d;";
           wait.appendChild(_msIcon("clock", 36));
           mediaArea.appendChild(wait);
         } else if (_lbShowDead) {
-
           const ph = _msBuildDeadPlaceholder("full", item, () => jumpBtn.click());
-
           ph.addEventListener("click", e => e.stopPropagation());
           mediaArea.appendChild(ph);
         } else if (_lbUseVideo) {
@@ -36306,7 +34824,6 @@ if (type === "warn" && scanLimit !== null) {
           v.addEventListener("click", e => e.stopPropagation());
           v.addEventListener("error", onMediaError);
           mediaArea.appendChild(v);
-
           const _lbPlayP = v.play();
           if (_lbPlayP && _lbPlayP.catch) {
             _lbPlayP.catch(err => {
@@ -36329,12 +34846,10 @@ if (type === "warn" && scanLimit !== null) {
           mediaArea.appendChild(img);
         }
         metaEl.textContent = [item.author_name, _msGetChannelName(item.channel_id) || item.channel_id, _msFmtDate(item.timestamp)].filter(Boolean).join("  ·  ");
-
         const gid = item.guild_id
             || _msParseScope(item.scope)?.guildId
             || _getCtx()?.guildId
             || "@me";
-
         const msgPath = `/channels/${gid}/${item.channel_id}/${item.msg_id}`;
         jumpBtn.href = msgPath;
         jumpBtn.onclick = e => {
@@ -36358,7 +34873,6 @@ if (type === "warn" && scanLimit !== null) {
       };
       const onKey = e => {
         if (e.key === "Escape") {
-
           e.stopImmediatePropagation();
           close();
         } else if (e.key === "ArrowLeft") {
@@ -36370,13 +34884,10 @@ if (type === "warn" && scanLimit !== null) {
       prevBtn.addEventListener("click", e => { e.stopPropagation(); render(cur - 1); });
       nextBtn.addEventListener("click", e => { e.stopPropagation(); render(cur + 1); });
       lbCloseBtn.addEventListener("click", e => { e.stopPropagation(); close(); });
-
       ov.addEventListener("click", e => { if (e.target === ov || e.target === mediaArea) close(); });
-
       document.addEventListener("keydown", onKey, true);
       render(startIdx);
       dmtGetPortal().appendChild(ov);
-
       releaseTrap = dmtTrapFocus(ov, { initialFocus: lbCloseBtn, labelledBy: fnEl });
     }
 
@@ -36389,14 +34900,12 @@ if (type === "warn" && scanLimit !== null) {
         _msAuthorTypeSelEl = _msPinnedChkEl = null;
         _msAdvFilterRowEl = _msAdvToggleBtnEl = _msContentFilterInputEl = _msMentionsSelEl = _msMentionsUserInputEl = null;
         _msStopBtnEl = null;
-
         clearTimeout(_msNavDebounce);
         window.removeEventListener("ms:locationchange", _msOnUrlChange);
         window.removeEventListener("popstate", _msOnUrlChange);
         if (typeof navigation !== "undefined") {
           navigation.removeEventListener("navigate", _msOnUrlChange);
         }
-
         clearTimeout(_msDockRetractTimer);
         _msDockRetractTimer = null;
         if (_msDockTabEl) { _msDockTabEl.remove(); _msDockTabEl = null; }
@@ -36404,16 +34913,13 @@ if (type === "warn" && scanLimit !== null) {
         _msDocked = false; _msDockSide = null; _msDockPeeked = false; _msDockSnapshot = null;
         clearTimeout(_msLayoutSaveTimer);
         _msLayoutSaveTimer = null;
-
         _msPanelResizeObs?.disconnect();
         _msPanelResizeObs = null;
-
         document.removeEventListener("keydown", panelEsc, false);
         _msFavsGen++;
         return;
       }
       const { scope, guildId, channelId } = _msDetectScope();
-
       _msGridScope  = scope;
       _msGridFilter = "all";
       _msAuthorTypeFilter = "all";
@@ -36421,7 +34927,6 @@ if (type === "warn" && scanLimit !== null) {
       _msGridItems  = [];
       _msGridRendered.clear();
       _msActiveTab  = "media";
-
       _msSelMode = false; _msSelClear(); _msSelBtnEl = null; _msSelBarEl = null; _msSelRemoveFrame();
       _msFavItems   = [];
       _msLoadFavs();
@@ -36429,10 +34934,8 @@ if (type === "warn" && scanLimit !== null) {
       const _msLayoutSettings = getMosaicLayoutSettings();
       _msCellSizeMode = _msLayoutSettings.cellSizeMode;
       MS_CELL_TARGET  = MS_CELL_SIZE_TIERS[_msCellSizeMode];
-
       const _msInitW = Number.isFinite(_msLayoutSettings.width)  ? Math.max(480, _msLayoutSettings.width)  : 640;
       const _msInitH = Number.isFinite(_msLayoutSettings.height) ? Math.max(400, _msLayoutSettings.height) : 560;
-
       const _msHasSavedPos = Number.isFinite(_msLayoutSettings.left) && Number.isFinite(_msLayoutSettings.top);
       const _msInitLeft = _msHasSavedPos ? Math.min(Math.max(0, _msLayoutSettings.left), window.innerWidth  - 100) : null;
       const _msInitTop  = _msHasSavedPos ? Math.min(Math.max(0, _msLayoutSettings.top),  window.innerHeight - 60)  : null;
@@ -36456,12 +34959,10 @@ if (type === "warn" && scanLimit !== null) {
         "min-width:480px","min-height:400px",
         "pointer-events:auto","user-select:none",
         "box-sizing:border-box",
-
         "transition:transform 0.28s cubic-bezier(0.4,0,0.2,1)",
       ].filter(Boolean).join(";");
 
       const toolbar = document.createElement("div");
-
       toolbar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 48px 8px 12px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;background:#313338;cursor:grab;min-width:0;";
 
       const titleEl = document.createElement("span");
@@ -36503,12 +35004,10 @@ if (type === "warn" && scanLimit !== null) {
       _msGridScope = _msScopeSelEl.value;
 
       _msScopeSelEl.addEventListener("change", () => {
-
         if ((_msScanState.phase === "scanning" || _msScanState.phase === "paused") && _msScanState.scope !== _msScopeSelEl.value) {
           _msStop();
         }
         _msGridScope = _msScopeSelEl.value;
-
         const _msScopeKindNow = _msParseScope(_msGridScope)?.kind;
         if (_msScopeKindNow === "guild" || _msScopeKindNow === "guild-channel") {
           saveMosaicLayoutSettings({ lastScopeKind: _msScopeKindNow });
@@ -36525,12 +35024,9 @@ if (type === "warn" && scanLimit !== null) {
       _msOnUrlChange = () => {
         const det = _msDetectScope();
         if (!det.scope) return;
-
         if (_msScopeSelEl.value.startsWith("c:") && det.channelId) {
           const newVal = `c:${det.channelId}`;
-
           if (_msScopeSelEl.value !== newVal) {
-
             if ((_msScanState.phase === "scanning" || _msScanState.phase === "paused") && _msScanState.scope !== newVal) {
               _msStop();
             }
@@ -36544,11 +35040,9 @@ if (type === "warn" && scanLimit !== null) {
               _msUpdateStatusBar();
             }, 500);
           }
-
         } else if (_msScopeSelEl.value.startsWith("gc:") && det.guildId && det.channelId) {
           const newVal = `gc:${det.guildId}:${det.channelId}`;
           if (_msScopeSelEl.value !== newVal) {
-
             if ((_msScanState.phase === "scanning" || _msScanState.phase === "paused") && _msScanState.scope !== newVal) {
               _msStop();
             }
@@ -36569,7 +35063,6 @@ if (type === "warn" && scanLimit !== null) {
           }
         }
       };
-
       if (!history.pushState.__msWrapped) {
         const _msOrigPush    = history.pushState.bind(history);
         const _msOrigReplace = history.replaceState.bind(history);
@@ -36585,7 +35078,6 @@ if (type === "warn" && scanLimit !== null) {
           return r;
         };
       }
-
       window.addEventListener("ms:locationchange", _msOnUrlChange, { passive: true });
       window.addEventListener("popstate", _msOnUrlChange, { passive: true });
       if (typeof navigation !== "undefined") {
@@ -36619,7 +35111,6 @@ if (type === "warn" && scanLimit !== null) {
         const showing = _msAdvFilterRowEl.style.display !== "none";
         _msAdvFilterRowEl.style.display = showing ? "none" : "flex";
       });
-
       const _msAdvFilterBadgeEl = document.createElement("span");
       _msAdvFilterBadgeEl.style.cssText = "display:none;position:absolute;top:-2px;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#5865f2;color:#fff;font-size:9px;font-weight:700;line-height:14px;text-align:center;pointer-events:none;";
       _msAdvToggleBtnEl.appendChild(_msAdvFilterBadgeEl);
@@ -36648,7 +35139,6 @@ if (type === "warn" && scanLimit !== null) {
 
       const MS_LONG_RANGE_KEYS = ["3w", "1m"];
       const rangeHintEl = document.createElement("span");
-
       const _hintIcon = _msIcon("warning", 12);
       _hintIcon.style.display = "inline-block"; _hintIcon.style.verticalAlign = "-2px"; _hintIcon.style.marginRight = "3px";
       rangeHintEl.append(_hintIcon, document.createTextNode(tOr("ms_range_hint_badge", "May need multiple scans")));
@@ -36718,25 +35208,20 @@ if (type === "warn" && scanLimit !== null) {
       const bulkBtnEl = document.createElement("button");
       bulkBtnEl.appendChild(_msIcon("download", 16));
       bulkBtnEl.title = tOr("ms_bulk_btn_title", "Download all media matching the current filters (ZIP)");
-
-      bulkBtnEl.style.cssText = _msIconBtnCss + "background:rgba(88,101,242,0.45);border:1px solid #5865f2;position:relative;";
+      bulkBtnEl.style.cssText = _msIconBtnCss + "background:rgba(88,101,242,0.45);border:1px solid #5865f2;";
       bulkBtnEl.addEventListener("mouseenter", () => { bulkBtnEl.style.background = "rgba(88,101,242,0.8)"; });
       bulkBtnEl.addEventListener("mouseleave", () => { bulkBtnEl.style.background = "rgba(88,101,242,0.45)"; });
-
-      const bulkNewDot = renderNewBadgeDot("ms_bulk_download");
-      if (bulkNewDot) bulkBtnEl.appendChild(bulkNewDot);
-      bulkBtnEl.addEventListener("click", () => {
-        if (bulkNewDot?.isConnected) { markFeatureSeen("ms_bulk_download"); bulkNewDot.remove(); }
-        _msBulkStart().catch(() => {});
-      });
-      toolbar.appendChild(bulkBtnEl);
+      bulkBtnEl.addEventListener("click", () => { _msBulkStart().catch(() => {}); });
+      toolbar.appendChild(dmtWithTipDot(bulkBtnEl, "ms_bulk_download",
+        () => ({ title: t("ms_bulk_title"), lines: [t("ms_bulk_btn_title"), t("tip_bulk_split")] })));
 
       _msSelBtnEl = document.createElement("button");
       _msSelBtnEl.appendChild(_msIcon("select", 16));
       _msSelBtnEl.title = tOr("ms_sel_btn_title", "Select media to download (Ctrl+click also works)");
       _msSelBtnEl.style.cssText = _msIconBtnCss + "background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.3);";
       _msSelBtnEl.addEventListener("click", () => { _msSelSetMode(!_msSelMode); });
-      toolbar.appendChild(_msSelBtnEl);
+      toolbar.appendChild(dmtWithTipDot(_msSelBtnEl, "ms_select_mode",
+        () => ({ title: t("tip_select_title"), lines: [t("tip_select_click"), t("tip_select_shift"), t("tip_select_ctrl")] })));
 
       _msScanBtnEl = document.createElement("button");
       _msScanBtnEl.style.cssText = "background:rgba(88,101,242,0.25);border:1px solid rgba(88,101,242,0.4);color:#dbdee1;padding:4px 10px;border-radius:6px;font-size:12px;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;gap:5px;";
@@ -36744,7 +35229,6 @@ if (type === "warn" && scanLimit !== null) {
       _msScanBtnEl.title = tOr("ms_btn_scan_tip", "Click: scan for new media · Shift+Click: rescan the whole selected range");
       _msScanBtnEl.addEventListener("click", (ev) => {
         const sc = _msScopeSelEl.value;
-
         const st = sc.startsWith("gc:") ? "guild-channel" : sc.startsWith("g:") ? "guild" : "channel";
         if      (_msScanState.phase === "scanning") { _msScanState.phase = "paused"; _msUpdateScanBtn(); _msUpdateStatusBar(); }
         else if (_msScanState.phase === "paused")   { _msScanState.phase = "scanning"; _msUpdateScanBtn(); }
@@ -36760,29 +35244,23 @@ if (type === "warn" && scanLimit !== null) {
 
       const closeBtn = document.createElement("button");
       closeBtn.appendChild(_msIcon("close", 14));
-
       closeBtn.style.cssText = "position:absolute;top:8px;right:12px;z-index:2;background:rgba(0,0,0,0.25);border:none;color:#72767d;font-size:14px;cursor:pointer;padding:3px 7px;border-radius:4px;line-height:1;height:24px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;";
       closeBtn.addEventListener("mouseenter", () => { closeBtn.style.color = "#dbdee1"; closeBtn.style.background = "rgba(237,66,69,0.3)"; });
       closeBtn.addEventListener("mouseleave", () => { closeBtn.style.color = "#72767d"; closeBtn.style.background = "rgba(0,0,0,0.25)"; });
       closeBtn.addEventListener("click", () => {
-
         clearTimeout(_msDockRetractTimer);
         _msDockRetractTimer = null;
         if (_msDockTabEl) { _msDockTabEl.remove(); _msDockTabEl = null; }
-
         if (_msDockResizeHandler) { window.removeEventListener("resize", _msDockResizeHandler); _msDockResizeHandler = null; }
         _msDocked = false; _msDockSide = null; _msDockPeeked = false; _msDockSnapshot = null;
-
         clearTimeout(_msLayoutSaveTimer);
         _msLayoutSaveTimer = null;
-
         clearTimeout(_msNavDebounce);
         window.removeEventListener("ms:locationchange", _msOnUrlChange);
         window.removeEventListener("popstate", _msOnUrlChange);
         if (typeof navigation !== "undefined") {
           navigation.removeEventListener("navigate", _msOnUrlChange);
         }
-
         _msPanelResizeObs?.disconnect();
         _msPanelResizeObs = null;
         panel.remove(); _msPanelEl = null;
@@ -36795,7 +35273,6 @@ if (type === "warn" && scanLimit !== null) {
         document.removeEventListener("keydown", panelEsc, false);
       });
       panel.appendChild(toolbar);
-
       panel.appendChild(closeBtn);
 
       const tabBar = document.createElement("div");
@@ -36813,7 +35290,6 @@ if (type === "warn" && scanLimit !== null) {
         favsTabBtn.style.background  = _msActiveTab === "favs"  ? "rgba(88,101,242,0.18)" : "transparent";
         favsTabBtn.style.color       = _msActiveTab === "favs"  ? "#fff" : "#949ba4";
       };
-
       _msUpdateFavsTabLabel = () => {
         _msSetBtnContent(favsTabBtn, "heart", tOr("ms_tab_favs", "Bookmarks") + (_msFavIds.size ? " (" + _msFavIds.size + ")" : ""), 14);
       };
@@ -36831,7 +35307,6 @@ if (type === "warn" && scanLimit !== null) {
       favsTabBtn.addEventListener("click", () => {
         if (_msActiveTab === "favs") return;
         _msActiveTab = "favs";
-
         _msSelClear(); _msSelSetMode(false);
         _msUpdateTabBtnStyle();
         _msRenderFavsGrid().catch(() => {});
@@ -36846,25 +35321,19 @@ if (type === "warn" && scanLimit !== null) {
         const rect = panel.getBoundingClientRect();
         _dragOffX = e.clientX - rect.left;
         _dragOffY = e.clientY - rect.top;
-
         panel.style.transition = "none";
-
         panel.style.top  = rect.top  + "px";
         panel.style.left = rect.left + "px";
-
         panel.offsetWidth;
-
         panel.style.transform = "none";
         const onMove = ev => {
           panel.style.top  = (ev.clientY - _dragOffY) + "px";
           panel.style.left = (ev.clientX - _dragOffX) + "px";
         };
         const onUp = () => {
-
           panel.style.transition = "transform 0.28s cubic-bezier(0.4,0,0.2,1)";
           document.removeEventListener("mousemove", onMove);
           document.removeEventListener("mouseup",   onUp);
-
           saveMosaicLayoutSettings({ left: parseFloat(panel.style.left), top: parseFloat(panel.style.top) });
           onEndCb?.();
         };
@@ -36991,7 +35460,6 @@ if (type === "warn" && scanLimit !== null) {
       _msChanFilterRowEl.appendChild(_chanLbl);
       _msChanFilterRowEl.appendChild(_msChanFilterSelEl);
       panel.appendChild(_msChanFilterRowEl);
-
       _msRefreshChanFilterOptions().catch(() => {});
 
       _msAdvFilterRowEl = document.createElement("div");
@@ -37088,7 +35556,6 @@ if (type === "warn" && scanLimit !== null) {
         }, 400);
       });
       _msAdvFilterRowEl.appendChild(_msMentionsUserInputEl);
-
       _msAdvFilterRowEl.appendChild(_msContentFilterInputEl);
       _msUpdateAdvFilterBadge();
 
@@ -37154,30 +35621,23 @@ if (type === "warn" && scanLimit !== null) {
 
       const gridScroll = document.createElement("div");
       gridScroll.id = "ms-grid-scroll";
-
       gridScroll.style.cssText = "flex:1;overflow-y:auto;position:relative;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent;";
-
       if (!document.getElementById("ms-panel-style")) {
         const ss = document.createElement("style");
         ss.id = "ms-panel-style";
         ss.textContent = [
-
           "#ms-grid-scroll::-webkit-scrollbar{width:6px}",
           "#ms-grid-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}",
           "#ms-grid-scroll::-webkit-scrollbar-track{background:transparent}",
-
           ".ms-dead{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#1e1f22;color:#72767d;}",
           ".ms-dead-icon{font-size:26px;opacity:0.6;}",
           ".ms-dead-label{font-size:10px;}",
-
           ".ms-pulse-dot{display:inline-block;width:6px;height:6px;border-radius:50%;",
           "background:#5865f2;margin-right:6px;vertical-align:middle;animation:ms-pulse 1.1s ease-in-out infinite;}",
           "@keyframes ms-pulse{0%,100%{opacity:0.35;transform:scale(0.85);}50%{opacity:1;transform:scale(1.15);}}",
-
           ".ms-badge{position:absolute;bottom:5px;left:5px;z-index:4;background:rgba(0,0,0,0.65);",
           "color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;",
           "letter-spacing:.04em;pointer-events:none;}",
-
           ".ms-hover-info{position:absolute;bottom:0;left:0;right:0;z-index:3;",
           "background:linear-gradient(transparent,rgba(0,0,0,0.82));",
           "padding:18px 7px 6px;display:flex;flex-direction:column;gap:2px;",
@@ -37187,16 +35647,12 @@ if (type === "warn" && scanLimit !== null) {
           ".ms-author{font-size:10px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
           ".ms-date{font-size:9px;color:rgba(255,255,255,0.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
           ".ms-channel{font-size:9px;color:rgba(88,101,242,0.85);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-
           ".ms-cell{transition:outline 0.12s;}",
           ".ms-cell:hover{outline:2px solid rgba(88,101,242,0.65);outline-offset:-2px;z-index:1;}",
-
           ".ms-cell.ms-selected{outline:3px solid #5865f2;outline-offset:-3px;z-index:2;}",
           ".ms-sel-overlay{position:absolute;inset:0;background:rgba(88,101,242,0.28);display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:3;}",
           ".ms-sel-check{width:26px;height:26px;border-radius:50%;background:#5865f2;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.5);}",
-
           "#ms-grid-scroll.ms-selecting .ms-cell:not(.ms-selected):hover::after{content:'';position:absolute;top:50%;left:50%;width:24px;height:24px;margin:-14px 0 0 -14px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:rgba(0,0,0,0.35);pointer-events:none;z-index:3;}",
-
           ".ms-cell-fav-btn{position:absolute;top:4px;left:4px;z-index:4;width:22px;height:22px;",
           "border-radius:50%;border:none;cursor:pointer;background:rgba(0,0,0,0.45);",
           "display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;",
@@ -37206,7 +35662,6 @@ if (type === "warn" && scanLimit !== null) {
           ".ms-cell-fav-btn.ms-fav-active{opacity:1;pointer-events:auto;background:rgba(224,36,94,0.75);color:#fff;}",
           ".ms-cell-fav-btn.ms-fav-active:hover{background:rgba(224,36,94,0.95);}",
           ".ms-cell-fav-btn:not(.ms-fav-active):hover{background:rgba(0,0,0,0.65);}",
-
           ".ms-cell-copy-btn{position:absolute;top:5px;right:5px;z-index:3;width:24px;height:24px;",
           "border-radius:6px;border:none;background:rgba(0,0,0,0.38);backdrop-filter:blur(4px);",
           "color:rgba(255,255,255,0.75);cursor:pointer;display:flex;align-items:center;",
@@ -37214,7 +35669,6 @@ if (type === "warn" && scanLimit !== null) {
           ".ms-cell-copy-btn svg{width:12px;height:12px;pointer-events:none;}",
           ".ms-cell:hover .ms-cell-copy-btn{opacity:1;pointer-events:auto;}",
           ".ms-cell-copy-btn:hover{background:rgba(29,155,240,0.75);}",
-
           ".ms-cell-jump{opacity:0;pointer-events:none;transition:opacity 0.15s,border-bottom-color 0.15s;}",
           ".ms-cell:hover .ms-cell-jump{opacity:1;pointer-events:auto;}",
         ].join("");
@@ -37247,17 +35701,14 @@ if (type === "warn" && scanLimit !== null) {
           _msGridContEl.style.width = (MS_COLS * MS_CELL_W) + "px";
           _msGridRendered.clear();
           if (_msGridContEl) _msGridContEl.innerHTML = "";
-
           if (_msActiveTab === "favs") _msRenderFavsGrid().catch(() => {});
           else _msRenderGrid();
         }
-
         clearTimeout(_msLayoutSaveTimer);
         _msLayoutSaveTimer = setTimeout(() => {
           saveMosaicLayoutSettings({ width: panel.offsetWidth, height: panel.offsetHeight });
         }, 400);
       };
-
       _msPanelResizeObs?.disconnect();
       _msPanelResizeObs = new ResizeObserver(_msRecalcCols);
       _msPanelResizeObs.observe(panel);
@@ -37299,7 +35750,6 @@ if (type === "warn" && scanLimit !== null) {
         dockBtnEl.style.opacity = "1";
 
         if (_msDockTabEl) _msDockTabEl.remove();
-
         _msDockTabEl = document.createElement("div");
         const tabH   = Math.min(r.height * 0.5, 160);
         const tabTop = r.top + (r.height - tabH) / 2;
@@ -37311,7 +35761,6 @@ if (type === "warn" && scanLimit !== null) {
           `height:${tabH}px`,
           "width:20px",
           "background:transparent",
-
           isLeft
             ? "border-right:4px solid rgba(255,255,255,0.15)"
             : "border-left:4px solid rgba(255,255,255,0.15)",
@@ -37339,7 +35788,6 @@ if (type === "warn" && scanLimit !== null) {
         };
         _msDockTabEl.addEventListener("mouseenter", _tabEnter);
         _msDockTabEl.addEventListener("mouseleave", _tabLeave);
-
         document.documentElement.appendChild(_msDockTabEl);
 
         _msDockResizeHandler = () => {
@@ -37360,11 +35808,9 @@ if (type === "warn" && scanLimit !== null) {
         panel.style.left       = snap ? snap.left + snap.width  / 2 + "px" : "50%";
         panel.style.top        = snap ? snap.top  + snap.height / 2 + "px" : "50%";
         panel.offsetWidth;
-
         panel.style.transition = "transform 0.28s cubic-bezier(0.4,0,0.2,1)";
         panel.classList.remove("ms-docked");
         if (_msDockTabEl) { _msDockTabEl.remove(); _msDockTabEl = null; }
-
         if (_msDockResizeHandler) { window.removeEventListener("resize", _msDockResizeHandler); _msDockResizeHandler = null; }
         _msDockSide = null;
         _msDockSnapshot = null;
@@ -37378,7 +35824,6 @@ if (type === "warn" && scanLimit !== null) {
         _msDockPeeked = true;
         panel.style.transform = "translateX(0)";
         panel.classList.remove("ms-docked");
-
       }
 
       function _msRetractFn() {
@@ -37426,25 +35871,21 @@ if (type === "warn" && scanLimit !== null) {
       '[class*="emojiButton"], [class*="emoji_button"],' +
       'button[aria-label*="moji"], button[aria-label*="表情"],' +
       'button[aria-label*="スタンプ"], button[aria-label*="스티커"]';
-
     const MS_DISABLED_TOOLBAR_SEL = '[class*="channelTextAreaDisabled"] [class*="buttons_"]';
     function _msFindToolbarContainers() {
       const seen = new Set();
       document.querySelectorAll(MS_EMOJI_BTN_SEL).forEach(emojiBtn => {
-
         let node = emojiBtn.parentElement;
         for (let depth = 0; node && depth < 4; depth++, node = node.parentElement) {
           if (node.children && node.children.length >= 2) { seen.add(node); break; }
         }
       });
-
       document.querySelectorAll(MS_DISABLED_TOOLBAR_SEL).forEach(node => seen.add(node));
       return Array.from(seen);
     }
     let _msInjectDebounce = null;
 
     function _msInjectOneContainer(container) {
-
       const textArea = container.closest('[class*="channelTextArea"], [class*="channelTextarea"]');
       if (!textArea) return;
 
@@ -37463,14 +35904,12 @@ if (type === "warn" && scanLimit !== null) {
 
       const wrap = document.createElement("div");
       wrap.className = "dmt-mosaic-btn-wrap";
-
       wrap.style.cssText = "display:inline-flex;align-items:center;" +
         (isDisabledToolbar ? "pointer-events:auto;margin-right:4px;" : "");
 
       const btn = document.createElement("button");
       btn.type  = "button";
       btn.title = "Mosaic · " + (tOr("mod_tip_mosaic", "Server Media Gallery"));
-
       btn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="pointer-events:none;display:block;"><path d="M4 4h4.5v4.5H4V4zm5.75 0h4.5v4.5h-4.5V4zM15.5 4H20v4.5h-4.5V4zM4 9.75h4.5v4.5H4v-4.5zm5.75 0h4.5v4.5h-4.5v-4.5zm5.75 0H20v4.5h-4.5v-4.5zM4 15.5h4.5V20H4v-4.5zm5.75 0h4.5V20h-4.5v-4.5zm5.75 0H20V20h-4.5v-4.5z"/></svg>';
       btn.style.cssText = [
         "border:none","cursor:pointer",
@@ -37525,7 +35964,6 @@ if (type === "warn" && scanLimit !== null) {
     const _moduleJCleanup = () => {
       _msMutObs?.disconnect();
       clearTimeout(_msInjectDebounce);
-
       document.removeEventListener("keydown", panelEsc, false);
       _msPanelEl?.remove();
       _msStop();
@@ -37539,7 +35977,6 @@ if (type === "warn" && scanLimit !== null) {
       _msSelMode = false; _msSelClear(); _msSelBtnEl = null; _msSelBarEl = null; _msSelRemoveFrame();
     };
     CleanupRegistry.add(_moduleJCleanup);
-
     ModuleCleanupRegistry.add("mod_mosaic", _moduleJCleanup);
 
     DEBUG && console.log("[Mosaic] Module J initialized");
@@ -37593,82 +36030,58 @@ if (type === "warn" && scanLimit !== null) {
 
   function initFloatImage() {
     const SK_FI_WINDOWS = "fi_windows";
+    const SK_FI_CLEAR_NOASK = "fi_clear_noask";
     let _fiCounter = 0;
     const _fiInstances = new Map();
-
     let _fiActiveLightboxClose = null;
-
     let _fiDraggingId = null, _fiDragOffsetX = 0, _fiDragOffsetY = 0;
-
     let _fiDragCachedW = 0, _fiDragCachedH = 0;
     let _fiGroupDragCachedW = 0, _fiGroupDragCachedH = 0;
-
     const _FI_STACK_CAP_DEFAULT = 5;
     const _FI_STACK_OFFSET_DEFAULT = 14;
     const _FI_STACK_ROTATE_DEFAULT = 7;
-
     let _FI_STACK_CAP = GMStore.get("fi_stack_cap", _FI_STACK_CAP_DEFAULT);
     let _FI_STACK_OFFSET = GMStore.get("fi_stack_offset", _FI_STACK_OFFSET_DEFAULT);
     let _FI_STACK_ROTATE = GMStore.get("fi_stack_rotate", _FI_STACK_ROTATE_DEFAULT);
 
     let _fiThrowEnabled = GMStore.get("fi_throw_enabled", false);
-
     let _fiAnimEnabled = GMStore.get("fi_anim_enabled", true);
-
     let _fiHidden = GMStore.get("fi_hidden", false) === true;
     const _fiEyeBtn = document.createElement("button");
-
     const _FI_FREEZE_MAX_EDGE = 1600;
-
     const _FI_FREEZE_MAX_BYTES = 30 * 1024 * 1024;
-
     let _fiMoveHistory = [];
-
     let _fiThrowState = new Map();
-
     const _FI_THROW_FRICTION = 0.92;
     const _FI_THROW_MIN_VELOCITY = 0.5;
     const _FI_THROW_BOUNCE_DAMPING = 0.5;
     const _FI_THROW_VELOCITY_THRESHOLD = 3;
-
     const _FI_THROW_SAMPLE_WINDOW_MS = 100;
     const _FI_STACK_OVERLAP_RATIO = 0.35;
     const _FI_STACK_DRAG_THRESHOLD = 6;
-
     const _FI_BASE_W = 200;
-
     const _FI_ZOOM_LEVELS = [0.5, 1, 1.5, 2];
     const _FI_ZOOM_CUSTOM_STEP = 0.5;
     const _FI_ZOOM_MAX = 20;
     const _FI_MAX_VIEW = 0.95;
     const _FI_ZOOM_SMALL_STEP = 0.1;
     const _FI_ZOOM_MIN = 0.2;
-
     const _FI_WHEEL_COOLDOWN_MS = 100;
-
     const _FI_ZOOM_ANIM_MS = 200;
     const _FI_ZOOM_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
-
     const _FI_CTRL_MIN_W = 88;
-
     const _FI_DRAG_FLOAT_THRESHOLD = 10;
     const _FI_VIDEO_CTRL_H = 48;
-
     const _FI_DRAG_ZOOM = 2.5;
-
     const _FI_DRAG_MIN_GROW = 1.5;
     const _FI_ATTACH_BOX = '[id^="message-accessories-"]';
-
     const _FI_YT_ID = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/|ytimg\.com\/vi(?:_webp)?\/)([\w-]{11})/;
     let _fiYtZ = 0;
-
     const _FI_ATTACH_KEY = /\/(?:ephemeral-)?attachments\/(\d+\/\d+\/[^?#]+)/;
     let _fiDragFloatEnabled = GMStore.get("fi_drag_float_enabled", false);
     let _fiSwallowClick = false;
-
     const _fiPrefersReducedMotion = () =>
       !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
     function _fiMaxZoomFor(win) {
       const media = win.querySelector("img, video");
       const w = media?.naturalWidth || media?.videoWidth;
@@ -37693,21 +36106,14 @@ if (type === "warn" && scanLimit !== null) {
       }
       return Math.max(_FI_ZOOM_MIN, Math.round((cur - _FI_ZOOM_SMALL_STEP) * 100) / 100);
     }
-
     const _fiStackHandles = new Map();
-
     const _fiLightboxBtns = new Map();
-
     const _fiDownloadAllBtns = new Map();
-
     const _fiCloseAllBtns = new Map();
-
     const _fiSatelliteCatchers = new Map();
-
     const _FI_MAX_WINDOWS = 60;
 
     const _fiSatelliteHideTimers = new Map();
-
     const _FI_SATELLITE_HIDE_DELAY = 220;
 
     const _FI_SATELLITE_TRANSITION = "opacity 0.18s ease, transform 0.18s cubic-bezier(0.34,1.56,0.64,1)";
@@ -37716,7 +36122,6 @@ if (type === "warn" && scanLimit !== null) {
       el.style.opacity = visible ? "1" : "0";
       el.style.transform = visible ? "scale(1)" : "scale(0.6)";
       el.style.pointerEvents = visible ? "auto" : "none";
-
       if (!visible && document.activeElement === el) el.blur();
     }
 
@@ -37772,14 +36177,11 @@ if (type === "warn" && scanLimit !== null) {
       }, _FI_SATELLITE_HIDE_DELAY);
       _fiSatelliteHideTimers.set(stackId, timerId);
     }
-
     let _fiGroupDraggingStackId = null, _fiGroupDragOffsetX = 0, _fiGroupDragOffsetY = 0;
-
     const _FI_IMG_STYLE_NATURAL =
       `display:block;width:100%;height:auto;max-height:${_FI_MAX_VIEW * 100}vh;object-fit:contain;pointer-events:none;`;
     const _FI_IMG_STYLE_STACKED = "display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;";
     let _fiStackSeq = 0;
-
     let _fiDragStartX = 0, _fiDragStartY = 0, _fiDragHadStack = false, _fiDragDetached = false, _fiDragMoved = false;
 
     function _fiBestQualityUrl(url) {
@@ -37788,7 +36190,6 @@ if (type === "warn" && scanLimit !== null) {
         const u = new URL(url);
         const h = u.hostname;
         let s = url;
-
         const hostIs = (...domains) => domains.some((d) => h === d || h.endsWith("." + d));
         if (hostIs("twimg.com")) {
           u.searchParams.set("name", "orig");
@@ -37801,7 +36202,6 @@ if (type === "warn" && scanLimit !== null) {
         if (h.includes("staticflickr")) return s.replace(/_[mnwz]\.jpg$/, "_b.jpg");
         if (/fbcdn|instagram/.test(h)) return s.replace(/\/[ps]\d+x\d+\//, "/").replace(/_n\./, "_o.");
         if (hostIs("redd.it", "reddit.com")) {
-
           if (h === "preview.redd.it") {
             u.hostname = "i.redd.it";
             u.search = "";
@@ -37810,7 +36210,6 @@ if (type === "warn" && scanLimit !== null) {
           return url;
         }
         if (hostIs("discordapp.com", "discordapp.net", "discord.com")) {
-
           u.searchParams.delete("width");
           u.searchParams.delete("height");
           u.searchParams.delete("format");
@@ -37841,7 +36240,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _fiBringToFront(win) {
-
       if (win.classList.contains("dmt-fi-yt")) {
         win.style.zIndex = String(++_fiYtZ);
         return;
@@ -37851,7 +36249,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _fiAnchorRect(inst) {
-
       const img = inst.el.querySelector("img");
       const loaded = !img || img.complete;
       return {
@@ -37932,10 +36329,8 @@ if (type === "warn" && scanLimit !== null) {
         ].join(";");
         handle.innerHTML =
           '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="1.2" fill="currentColor" stroke="none"/></svg>';
-
         handle.addEventListener("mouseenter", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         handle.addEventListener("mouseleave", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         handle.addEventListener(
           "mousedown",
           (e) => {
@@ -37951,13 +36346,15 @@ if (type === "warn" && scanLimit !== null) {
             _fiSetFramesInert(true);
             _fiGroupDragOffsetX = e.clientX - anchorRectNow.left;
             _fiGroupDragOffsetY = e.clientY - anchorRectNow.top;
-
             _fiGroupDragCachedW = anchorRectNow.width;
             _fiGroupDragCachedH = anchorRectNow.height;
             handle.style.cursor = "grabbing";
           },
           { signal: _fiDragAC.signal },
         );
+        dmtAttachTipDot(handle, "fi_stack_handle",
+          () => ({ title: t("tip_stack_title"), lines: [t("tip_stack_make"), t("fi_stack_handle_tip"), t("tip_stack_hover")] }),
+          { offset: ["-9px", "-9px"], signal: _fiDragAC.signal });
         _fiStackHandles.set(stackId, handle);
       }
       if (anchorRect) {
@@ -38028,13 +36425,10 @@ if (type === "warn" && scanLimit !== null) {
         ].join(";");
         btn.innerHTML =
           '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>';
-
         btn.addEventListener("mouseenter", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("mouseleave", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener("focus", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("blur", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener(
           "click",
           (e) => {
@@ -38048,10 +36442,8 @@ if (type === "warn" && scanLimit !== null) {
         _fiLightboxBtns.set(stackId, btn);
       }
       if (anchorRect) {
-
         const handleCenterX = anchorRect.left - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
         const handleCenterY = anchorRect.top + anchorRect.height - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
-
         const angle = _fiSatelliteAngle(1, 3);
         const { dx, dy } = _fiSatelliteOffset(angle, _FI_LB_BTN_DIST);
         btn.style.left = Math.round(handleCenterX + dx - _FI_LB_BTN_SIZE / 2) + "px";
@@ -38094,13 +36486,10 @@ if (type === "warn" && scanLimit !== null) {
         ].join(";");
         btn.innerHTML =
           '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
-
         btn.addEventListener("mouseenter", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("mouseleave", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener("focus", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("blur", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener(
           "click",
           (e) => {
@@ -38122,7 +36511,6 @@ if (type === "warn" && scanLimit !== null) {
       if (anchorRect) {
         const handleCenterX = anchorRect.left - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
         const handleCenterY = anchorRect.top + anchorRect.height - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
-
         const angle = _fiSatelliteAngle(2, 3);
         const { dx, dy } = _fiSatelliteOffset(angle, _FI_LB_BTN_DIST);
         btn.style.left = Math.round(handleCenterX + dx - _FI_LB_BTN_SIZE / 2) + "px";
@@ -38165,13 +36553,10 @@ if (type === "warn" && scanLimit !== null) {
         ].join(";");
         btn.innerHTML =
           '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>';
-
         btn.addEventListener("mouseenter", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("mouseleave", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener("focus", () => _fiShowSatelliteGroup(stackId), { signal: _fiDragAC.signal });
         btn.addEventListener("blur", () => _fiScheduleHideSatelliteGroup(stackId), { signal: _fiDragAC.signal });
-
         btn.addEventListener(
           "click",
           (e) => {
@@ -38187,7 +36572,6 @@ if (type === "warn" && scanLimit !== null) {
       if (anchorRect) {
         const handleCenterX = anchorRect.left - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
         const handleCenterY = anchorRect.top + anchorRect.height - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
-
         const angle = _fiSatelliteAngle(0, 3);
         const { dx, dy } = _fiSatelliteOffset(angle, _FI_LB_BTN_DIST);
         btn.style.left = Math.round(handleCenterX + dx - _FI_LB_BTN_SIZE / 2) + "px";
@@ -38203,7 +36587,6 @@ if (type === "warn" && scanLimit !== null) {
         btn.remove();
         _fiCloseAllBtns.delete(stackId);
       }
-
       const pending = _fiSatelliteHideTimers.get(stackId);
       if (pending != null) {
         clearTimeout(pending);
@@ -38259,8 +36642,9 @@ if (type === "warn" && scanLimit !== null) {
       const grouped = orderedIds.length > 1;
       const anchorInst = grouped ? _fiInstances.get(orderedIds[0]) : null;
       const anchorImg = anchorInst && anchorInst.el.querySelector("img");
-
-      const anchorW = anchorInst ? _fiInlineWidth(anchorInst.el) : _FI_BASE_W;
+      const anchorW = anchorInst
+        ? Math.min(_fiInlineWidth(anchorInst.el), Math.round(window.innerWidth * _FI_MAX_VIEW))
+        : _FI_BASE_W;
       const ratioH =
         anchorImg && anchorImg.complete && anchorImg.naturalWidth
           ? Math.min(
@@ -38279,7 +36663,6 @@ if (type === "warn" && scanLimit !== null) {
         if (idx === 0 || !ratioH) {
           _fiRevertToNatural(inst.el);
         } else {
-
           if (typeof inst.el.getAnimations === "function") {
             inst.el.getAnimations().forEach((a) => a.finish());
           }
@@ -38290,9 +36673,7 @@ if (type === "warn" && scanLimit !== null) {
         }
         portal.appendChild(inst.el);
       });
-
       orderedIds.forEach((id) => _fiSyncAnim(id));
-
       if (grouped) {
         const freshAnchorRect = _fiAnchorRect(_fiInstances.get(orderedIds[0]));
         _fiEnsureSatelliteCatcher(stackId, freshAnchorRect);
@@ -38365,24 +36746,21 @@ if (type === "warn" && scanLimit !== null) {
       }
     }
 
-    function _fiDownload(url) {
+    function _fiDownload(url, { quiet = false } = {}) {
       let filename = "image";
       try {
         filename = decodeURIComponent(url.split("/").pop().split("?")[0]) || "image";
       } catch (e) {}
-      GM_xmlhttpRequest({
-        method: "GET",
-        url,
-        responseType: "blob",
-        onload: (res) => {
-          if (res.status < 200 || res.status >= 300) {
-            dmtShowToast(t("fi_download_fail"));
-            return;
-          }
+      return new Promise((resolve) => {
+        const fail = () => {
+          if (!quiet) dmtShowToast(t("fi_download_fail"));
+          resolve(false);
+        };
+        const save = (res) => {
+          if (res.status < 200 || res.status >= 300) return fail();
           const blobUrl = URL.createObjectURL(res.response);
           const a = document.createElement("a");
           a.href = blobUrl;
-
           const subtype = (res.response.type || "").split("/")[1];
           a.download =
             subtype && !/\.[a-z0-9]{2,5}$/i.test(filename) ? `${filename}.${subtype.split(/[;+]/)[0]}` : filename;
@@ -38390,15 +36768,43 @@ if (type === "warn" && scanLimit !== null) {
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-        },
-        onerror: () => dmtShowToast(t("fi_download_fail")),
+          resolve(true);
+        };
+        GM_xmlhttpRequest({
+          method: "GET",
+          url,
+          responseType: "blob",
+          timeout: 300000,
+          onload: (res) => { try { save(res); } catch (e) { fail(); } },
+          onerror: fail,
+          ontimeout: fail,
+          onabort: fail,
+        });
       });
+    }
+
+    function _fiPinnedFileUrls() {
+      return [...new Set([..._fiInstances.values()].filter((i) => i.kind !== "youtube").map((i) => i.url))];
+    }
+
+    let _fiBulkDownloading = false;
+    async function _fiDownloadAllPinned() {
+      const urls = _fiPinnedFileUrls();
+      if (_fiBulkDownloading || !urls.length) return;
+      _fiBulkDownloading = true;
+      dmtShowToast(t("fi_eye_download_toast", { n: urls.length }));
+      let failed = 0;
+      for (const url of urls) {
+        if (_fiDragAC.signal.aborted) break;
+        if (!(await _fiDownload(url, { quiet: true }).catch(() => false))) failed++;
+      }
+      _fiBulkDownloading = false;
+      if (failed) dmtShowToast(t("fi_eye_download_failed", { n: failed }));
     }
 
     function _fiIsAnimatedBytes(buf) {
       const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
       if (b.length < 12) return false;
-
       if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) {
         let p = 13;
         if (b[10] & 0x80) p += 3 * (1 << ((b[10] & 7) + 1));
@@ -38424,7 +36830,6 @@ if (type === "warn" && scanLimit !== null) {
         }
         return false;
       }
-
       if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
         let p = 8;
         while (p + 8 <= b.length) {
@@ -38436,7 +36841,6 @@ if (type === "warn" && scanLimit !== null) {
         }
         return false;
       }
-
       if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
         return String.fromCharCode(b[12], b[13], b[14], b[15]) === "VP8X" && (b[20] & 0x02) !== 0;
       }
@@ -38457,14 +36861,12 @@ if (type === "warn" && scanLimit !== null) {
                 const ab = res.response;
                 if (ab.byteLength > _FI_FREEZE_MAX_BYTES) return fail();
                 if (!_fiIsAnimatedBytes(ab)) return resolve({ animated: false, frozenUrl: null });
-
                 const bmp = await createImageBitmap(new Blob([ab]));
                 let w = bmp.width, h = bmp.height;
                 if (!(w > 0 && h > 0)) { bmp.close(); return fail(); }
                 const m = Math.max(w, h);
                 if (m > _FI_FREEZE_MAX_EDGE) {
                   const k = _FI_FREEZE_MAX_EDGE / m;
-
                   w = Math.max(1, Math.round(w * k));
                   h = Math.max(1, Math.round(h * k));
                 }
@@ -38507,7 +36909,6 @@ if (type === "warn" && scanLimit !== null) {
       if (!inst) return;
       const video = inst.el.querySelector("video");
       if (video) {
-
         if (inst.restored) return;
         if (_fiAnimEnabled) _fiPlayVideo(video);
         else video.pause();
@@ -38592,7 +36993,6 @@ if (type === "warn" && scanLimit !== null) {
       _fiApplyHidden(true);
       if (hidden) {
         _fiPauseMedia();
-
         [1000, 3000].forEach((ms) => setTimeout(() => { if (_fiHidden) _fiPauseMedia(); }, ms));
       }
       _fiSyncEyeBtn();
@@ -38601,7 +37001,9 @@ if (type === "warn" && scanLimit !== null) {
     function _fiSyncEyeBtn() {
       const empty = _fiInstances.size === 0;
       const label = t(empty ? "fi_eye_empty" : _fiHidden ? "fi_eye_show" : "fi_eye_hide");
-      _fiEyeBtn.title = label;
+      _fiEyeBtn.title = empty
+        ? label
+        : [t("fi_eye_left_hint"), t("fi_eye_clear_hint"), t("fi_eye_menu_hint")].join("\n");
       _fiEyeBtn.setAttribute("aria-label", label);
       _fiEyeBtn.setAttribute("aria-disabled", String(empty));
       _fiEyeBtn.classList.toggle("active", !empty && _fiHidden);
@@ -38610,7 +37012,6 @@ if (type === "warn" && scanLimit !== null) {
     function _fiPersistAll() {
       if (!_fiInstances.size) _fiSetHidden(false);
       _fiSyncEyeBtn();
-
       const list = Array.from(_fiInstances.entries()).map(([id, inst]) => ({
         id,
         url: inst.url,
@@ -38618,11 +37019,10 @@ if (type === "warn" && scanLimit !== null) {
         top: Math.round(parseFloat(inst.el.style.top)) || 0,
         stackId: inst.stackId,
         stackIndex: inst.stackIndex,
-
         ...(inst.kind === "video" ? { kind: "video", poster: inst.poster } : {}),
         ...(inst.kind === "youtube" ? { kind: "youtube", videoId: inst.videoId, start: inst.start, ratio: inst.ratio, poster: inst.poster } : {}),
         ...(inst.source ? { source: inst.source } : {}),
-        ...(inst.baseZoom !== 1 ? { zoom: inst.baseZoom } : {}),
+        zoom: _fiInlineWidth(inst.el) / _FI_BASE_W,
       }));
       GMStore.set(SK_FI_WINDOWS, list, true);
     }
@@ -38631,13 +37031,11 @@ if (type === "warn" && scanLimit !== null) {
       const inst = _fiInstances.get(id);
       if (!inst) return;
       const stackId = inst.stackId;
-
       if (_fiThrowState.has(id)) _fiStopThrow(id);
       inst.cleanup();
       inst.el.remove();
       _fiRevokeFrozen(inst);
       _fiInstances.delete(id);
-
       if (stackId != null) _fiReflowStack(stackId, _fiStackMembers(stackId));
       _fiPersistAll();
     }
@@ -38689,16 +37087,13 @@ if (type === "warn" && scanLimit !== null) {
     function _fiStartThrow(id, vx, vy) {
       const inst = _fiInstances.get(id);
       if (!inst) return;
-
       _fiStopThrow(id);
-
       const w = inst.el.offsetWidth;
       const h = inst.el.offsetHeight;
       const bounds = _fiThrowBounds(w, h);
 
       function step() {
         const curInst = _fiInstances.get(id);
-
         if (!curInst) { _fiStopThrow(id); return; }
 
         let left = (parseFloat(curInst.el.style.left) || 0) + vx;
@@ -38738,18 +37133,14 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _fiCreate(url, x, y, restoreId, restoreLeft, restoreTop, restoreStackId, restoreStackIndex, opts = {}) {
-
       const isVideo = opts.kind === "video";
       const upgradedUrl = isVideo ? url : _fiBestQualityUrl(url);
       const id = restoreId || `fi_${Date.now()}_${++_fiCounter}`;
-
       const baseZoom = Number(opts.zoom) > 0 ? Number(opts.zoom) : isVideo ? _FI_DRAG_ZOOM : 1;
       let zoomFactor = baseZoom;
       let wheelLastT = 0;
       let wheelLastDir = 0;
-
       let zoomAnim = null;
-
       const _fiCtrlFits = () => _fiInlineWidth(win) >= _FI_CTRL_MIN_W;
       const rawLeft = restoreLeft != null ? restoreLeft : Math.round(x - 100);
       const rawTop = restoreTop != null ? restoreTop : Math.round(y - 100);
@@ -38759,7 +37150,6 @@ if (type === "warn" && scanLimit !== null) {
       if (restoreStackId) {
         stackId = restoreStackId;
       } else if (!isVideo && !opts.skipJoin) {
-
         const size = _FI_BASE_W * baseZoom;
         const result = _fiFindJoinableStack({ left, top, width: size, height: size }, null);
         if (result.join) {
@@ -38768,7 +37158,6 @@ if (type === "warn" && scanLimit !== null) {
           stackId = result.join.stackId || `fistack_${++_fiStackSeq}`;
           joinMembers = result.join.members;
         } else if (result.blockedFull) {
-
           [finalLeft, finalTop] = _fiClampPos(finalLeft + 24, finalTop + 24);
         }
       }
@@ -38776,18 +37165,18 @@ if (type === "warn" && scanLimit !== null) {
       const win = document.createElement("div");
       win.className = "dmt-fi-window";
       win.dataset.fiId = id;
-
       win.dataset.floraIgnore = "";
       win.style.cssText = [
         "position:fixed",
         `left:${finalLeft}px`,
         `top:${finalTop}px`,
         `width:${Math.round(_FI_BASE_W * zoomFactor)}px`,
+        `max-width:${_FI_MAX_VIEW * 100}vw`,
         "border-radius:8px",
         "overflow:hidden",
-        "background:var(--dmt-bg-primary, #2b2d31)",
-        "border:1px solid var(--dmt-bg-deep, #1e1f22)",
-        "box-shadow:0 8px 24px rgba(0,0,0,0.45)",
+        ...(isVideo
+          ? ["background:#000", "box-shadow:0 1px 3px rgba(0,0,0,0.6),0 8px 18px rgba(0,0,0,0.45),0 22px 48px rgba(0,0,0,0.5)"]
+          : ["background:var(--dmt-bg-primary, #2b2d31)", "border:1px solid var(--dmt-bg-deep, #1e1f22)", "box-shadow:0 8px 24px rgba(0,0,0,0.45)"]),
         "cursor:grab",
         "pointer-events:auto",
         "user-select:none",
@@ -38805,18 +37194,14 @@ if (type === "warn" && scanLimit !== null) {
       img.draggable = false;
       img.style.cssText = _FI_IMG_STYLE_NATURAL;
       if (isVideo) img.style.pointerEvents = "auto";
-
       if (opts.ratio) img.style.aspectRatio = opts.ratio;
-
       let triedFallback = upgradedUrl === url;
       let failBox = null;
       const onError = () => {
-
         const swapInst = _fiInstances.get(id);
         if (swapInst && swapInst.swap) {
           if (swapInst.swap.phase === "switching") {
             swapInst.swap.phase = "reverting";
-
             swapInst.frozenShown = !!swapInst.frozenUrl && swapInst.lastGood === swapInst.frozenUrl;
             img.src = swapInst.lastGood;
             return;
@@ -38846,7 +37231,6 @@ if (type === "warn" && scanLimit !== null) {
         const failed = _fiInstances.get(id);
         if (failed) failed.failed = true;
         if (failed?.source) {
-
           fallback.style.flexDirection = "column";
           fallback.style.gap = "8px";
           const jump = document.createElement("button");
@@ -38862,7 +37246,6 @@ if (type === "warn" && scanLimit !== null) {
         win.appendChild(fallback);
       };
       img.onerror = onError;
-
       const reload = (freshUrl) => {
         const inst = _fiInstances.get(id);
         failBox?.remove();
@@ -38875,14 +37258,11 @@ if (type === "warn" && scanLimit !== null) {
         img.src = freshUrl;
         _fiSyncAnim(id);
       };
-
       const currentUrl = () => {
         const u = _fiInstances.get(id)?.url;
         return u && _fiExpiry(u) > _fiExpiry(img.src) ? u : img.src;
       };
-
       img.onload = () => {
-
         const loadInst = _fiInstances.get(id);
         if (loadInst) {
           loadInst.lastGood = img.src;
@@ -38890,7 +37270,6 @@ if (type === "warn" && scanLimit !== null) {
         }
         const curInst = _fiInstances.get(id);
         if (!curInst || curInst.stackId == null) return;
-
         if (curInst.restoreReflowPending) {
           const rMembers = _fiStackMembers(curInst.stackId);
           const rAnchor = rMembers.length > 1 ? _fiInstances.get(rMembers[0]) : null;
@@ -38917,7 +37296,6 @@ if (type === "warn" && scanLimit !== null) {
         _fiEnsureCloseAllBtn(curInst.stackId, freshRect);
       };
       win.appendChild(img);
-
       if (opts.thumb && opts.thumb !== upgradedUrl) {
         const placeholder = document.createElement("img");
         placeholder.src = opts.thumb;
@@ -38928,6 +37306,13 @@ if (type === "warn" && scanLimit !== null) {
         const removePlaceholder = () => placeholder.remove();
         img.addEventListener("load", removePlaceholder, { once: true });
         img.addEventListener("error", removePlaceholder, { once: true });
+      }
+      if (isVideo) {
+        const rim = document.createElement("div");
+        rim.setAttribute("aria-hidden", "true");
+        rim.style.cssText = "position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;" +
+          "box-shadow:inset 0 1px 0 rgba(255,255,255,0.3),inset 0 0 0 1px rgba(255,255,255,0.08),inset 0 -2px 0 rgba(0,0,0,0.4)";
+        win.appendChild(rim);
       }
 
       const ac = new AbortController();
@@ -38962,7 +37347,6 @@ if (type === "warn" && scanLimit !== null) {
         b.innerHTML = svg;
         b.addEventListener("mouseenter", () => (b.style.opacity = "1"), { signal: ac.signal });
         b.addEventListener("mouseleave", () => (b.style.opacity = "0.65"), { signal: ac.signal });
-
         b.addEventListener("focus", () => (b.style.opacity = "1"), { signal: ac.signal });
         b.addEventListener("blur", () => (b.style.opacity = "0.65"), { signal: ac.signal });
         b.addEventListener(
@@ -39002,7 +37386,6 @@ if (type === "warn" && scanLimit !== null) {
         ),
       );
       win.appendChild(controls);
-
       const newTabBtn = _fiMakeCtrlBtn(
         '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
         t("fi_ctrl_newtab"),
@@ -39014,7 +37397,6 @@ if (type === "warn" && scanLimit !== null) {
       newTabBtn.style.display = "none";
       newTabBtn.style.zIndex = "2";
       win.appendChild(newTabBtn);
-
       const lightboxBtn = _fiMakeCtrlBtn(
         '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>',
         t("fi_lightbox_btn_tip"),
@@ -39029,17 +37411,13 @@ if (type === "warn" && scanLimit !== null) {
       lightboxBtn.style.display = "none";
       lightboxBtn.style.zIndex = "2";
       if (!isVideo) win.appendChild(lightboxBtn);
-
       controls.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: ac.signal });
       controls.addEventListener("dblclick", (e) => e.stopPropagation(), { signal: ac.signal });
-
       newTabBtn.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: ac.signal });
       newTabBtn.addEventListener("dblclick", (e) => e.stopPropagation(), { signal: ac.signal });
       lightboxBtn.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: ac.signal });
       lightboxBtn.addEventListener("dblclick", (e) => e.stopPropagation(), { signal: ac.signal });
-
       const _fiShowWinControls = () => {
-
         if (_fiCtrlFits()) {
           controls.style.display = "flex";
           newTabBtn.style.display = "flex";
@@ -39058,7 +37436,6 @@ if (type === "warn" && scanLimit !== null) {
       win.addEventListener("mouseenter", _fiShowWinControls, { signal: ac.signal });
       win.addEventListener("mouseleave", _fiHideWinControls, { signal: ac.signal });
       win.addEventListener("focusin", _fiShowWinControls, { signal: ac.signal });
-
       win.addEventListener(
         "focusout",
         (e) => {
@@ -39067,7 +37444,6 @@ if (type === "warn" && scanLimit !== null) {
         },
         { signal: ac.signal },
       );
-
       win.tabIndex = 0;
 
       dmtGetPersistentLayer().appendChild(win);
@@ -39077,18 +37453,14 @@ if (type === "warn" && scanLimit !== null) {
         (e) => {
           if (e.button !== 0) return;
           if (_fiGroupDraggingStackId != null) return;
-
           if (_fiThrowState.has(id)) _fiStopThrow(id);
-
           if (zoomAnim) zoomAnim.finish();
-
           if (isVideo && e.clientY > img.getBoundingClientRect().bottom - _FI_VIDEO_CTRL_H) return;
           _fiBeginDrag(id, win, e);
           e.preventDefault();
         },
         { signal: ac.signal },
       );
-
       win.addEventListener(
         "dblclick",
         () => {
@@ -39096,7 +37468,6 @@ if (type === "warn" && scanLimit !== null) {
         },
         { signal: ac.signal },
       );
-
       ac.signal.addEventListener(
         "abort",
         () => {
@@ -39109,21 +37480,16 @@ if (type === "warn" && scanLimit !== null) {
         "wheel",
         (e) => {
           e.preventDefault();
-
           if (e.deltaY === 0) return;
           const dir = e.deltaY < 0 ? 1 : -1;
-
           const now = performance.now();
           if (dir === wheelLastDir && now - wheelLastT < _FI_WHEEL_COOLDOWN_MS) return;
-
           zoomFactor = _fiInlineWidth(win) / _FI_BASE_W;
           let nextZoom = _fiNextZoom(zoomFactor, dir);
           if (dir > 0) nextZoom = Math.max(zoomFactor, Math.min(nextZoom, _fiMaxZoomFor(win)));
-
           if (nextZoom === zoomFactor) return;
           wheelLastDir = dir;
           wheelLastT = now;
-
           const wheelInst = _fiInstances.get(id);
           if (wheelInst && wheelInst.stackId != null) {
             const oldStackId = wheelInst.stackId;
@@ -39131,10 +37497,8 @@ if (type === "warn" && scanLimit !== null) {
             _fiReflowStack(oldStackId, _fiStackMembers(oldStackId).filter((m) => m !== id));
             wheelInst.stackId = null;
             wheelInst.stackIndex = 0;
-
             _fiSyncAnim(id);
           }
-
           const cs = getComputedStyle(win);
           const fromW = cs.width, fromL = cs.left, fromT = cs.top;
           if (zoomAnim) {
@@ -39143,16 +37507,14 @@ if (type === "warn" && scanLimit !== null) {
           }
           zoomFactor = nextZoom;
           win.style.width = Math.round(_FI_BASE_W * zoomFactor) + "px";
-
           const ctrlDisplay = _fiCtrlFits() ? "flex" : "none";
           controls.style.display = ctrlDisplay;
           newTabBtn.style.display = ctrlDisplay;
-
           const r = win.getBoundingClientRect();
           const [nx, ny] = _fiClampPos(r.left, r.top, r.width, r.height);
           if (nx !== r.left) win.style.left = nx + "px";
           if (ny !== r.top) win.style.top = ny + "px";
-
+          _fiPersistAll();
           if (!_fiPrefersReducedMotion() && typeof win.animate === "function") {
             const anim = win.animate(
               [
@@ -39166,7 +37528,6 @@ if (type === "warn" && scanLimit !== null) {
               if (zoomAnim === anim) zoomAnim = null;
             };
           }
-
           if (_fiDraggingId === id) {
             _fiDragCachedW = r.width;
             _fiDragCachedH = r.height;
@@ -39174,7 +37535,6 @@ if (type === "warn" && scanLimit !== null) {
         },
         { signal: ac.signal, passive: false },
       );
-
       win.addEventListener("dragstart", (e) => e.preventDefault(), { signal: ac.signal });
 
       _fiInstances.set(id, {
@@ -39185,12 +37545,10 @@ if (type === "warn" && scanLimit !== null) {
         stackIndex: 0,
         kind: isVideo ? "video" : "image",
         poster: opts.poster || "",
-        baseZoom,
         restored: !!restoreId,
         source: opts.source || (restoreId ? "" : _fiFindSource(url)),
         reload,
         failed: false,
-
         origSrc: upgradedUrl,
         lastGood: upgradedUrl,
         animKind: null,
@@ -39199,27 +37557,22 @@ if (type === "warn" && scanLimit !== null) {
         animPending: false,
         swap: null,
       });
-
       if (restoreStackId) {
         const inst = _fiInstances.get(id);
         inst.stackId = stackId;
         inst.stackIndex = restoreStackIndex || 0;
         _fiApplyStackTransform(win, inst.stackIndex);
-
         inst.restoreReflowPending = true;
-
         _fiSyncAnim(id);
       } else if (joinMembers) {
         _fiReflowStack(stackId, joinMembers.concat([id]), finalLeft, finalTop);
       } else {
-
         _fiSyncAnim(id);
       }
       return id;
     }
 
     const _fiDragAC = new AbortController();
-
     function _fiBeginDrag(id, win, e) {
       _fiDraggingId = id;
       _fiSetFramesInert(true);
@@ -39227,17 +37580,14 @@ if (type === "warn" && scanLimit !== null) {
       const r = win.getBoundingClientRect();
       _fiDragOffsetX = e.clientX - r.left;
       _fiDragOffsetY = e.clientY - r.top;
-
       _fiDragCachedW = r.width;
       _fiDragCachedH = r.height;
-
       _fiDragStartX = e.clientX;
       _fiDragStartY = e.clientY;
       const dragInst = _fiInstances.get(id);
       _fiDragHadStack = !!(dragInst && dragInst.stackId != null);
       _fiDragDetached = false;
       _fiDragMoved = false;
-
       _fiMoveHistory = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
       if (_fiDragHadStack) _fiBringToFrontInStack(id);
       else _fiBringToFront(win);
@@ -39245,12 +37595,10 @@ if (type === "warn" && scanLimit !== null) {
     document.addEventListener(
       "mousemove",
       (e) => {
-
         if ((_fiDraggingId != null || _fiGroupDraggingStackId != null) && !(e.buttons & 1)) {
           _fiEndDrag();
           return;
         }
-
         if (_fiGroupDraggingStackId != null) {
           const members = _fiStackMembers(_fiGroupDraggingStackId);
           if (!members.length) { _fiGroupDraggingStackId = null; return; }
@@ -39269,7 +37617,6 @@ if (type === "warn" && scanLimit !== null) {
             handle.style.left = Math.round(nx - _FI_HANDLE_OFFSET) + "px";
             handle.style.top = Math.round(ny + _fiGroupDragCachedH - _FI_HANDLE_OFFSET) + "px";
           }
-
           const handleCenterX = nx - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
           const handleCenterY = ny + _fiGroupDragCachedH - _FI_HANDLE_OFFSET + _FI_HANDLE_SIZE / 2;
           const lbBtn = _fiLightboxBtns.get(_fiGroupDraggingStackId);
@@ -39278,7 +37625,6 @@ if (type === "warn" && scanLimit !== null) {
             lbBtn.style.left = Math.round(handleCenterX + dx - _FI_LB_BTN_SIZE / 2) + "px";
             lbBtn.style.top = Math.round(handleCenterY + dy - _FI_LB_BTN_SIZE / 2) + "px";
           }
-
           const dlAllBtn = _fiDownloadAllBtns.get(_fiGroupDraggingStackId);
           if (dlAllBtn && handle) {
             const { dx, dy } = _fiSatelliteOffset(_fiSatelliteAngle(2, 3), _FI_LB_BTN_DIST);
@@ -39291,7 +37637,6 @@ if (type === "warn" && scanLimit !== null) {
             closeBtn.style.left = Math.round(handleCenterX + dx - _FI_LB_BTN_SIZE / 2) + "px";
             closeBtn.style.top = Math.round(handleCenterY + dy - _FI_LB_BTN_SIZE / 2) + "px";
           }
-
           const catcher = _fiSatelliteCatchers.get(_fiGroupDraggingStackId);
           if (catcher && handle) {
             const b = _fiSatelliteBounds();
@@ -39305,7 +37650,6 @@ if (type === "warn" && scanLimit !== null) {
         if (_fiDraggingId == null) return;
         const inst = _fiInstances.get(_fiDraggingId);
         if (!inst) { _fiDraggingId = null; return; }
-
         if (!_fiDragMoved) {
           const dx = e.clientX - _fiDragStartX, dy = e.clientY - _fiDragStartY;
           if (Math.hypot(dx, dy) >= _FI_STACK_DRAG_THRESHOLD) {
@@ -39329,7 +37673,6 @@ if (type === "warn" && scanLimit !== null) {
         );
         inst.el.style.left = nx + "px";
         inst.el.style.top = ny + "px";
-
         if (_fiThrowEnabled) {
           const now = performance.now();
           _fiMoveHistory.push({ x: e.clientX, y: e.clientY, t: now });
@@ -39342,7 +37685,6 @@ if (type === "warn" && scanLimit !== null) {
     );
     function _fiEndDrag() {
       _fiSetFramesInert(false);
-
         if (_fiGroupDraggingStackId != null) {
           const handle = _fiStackHandles.get(_fiGroupDraggingStackId);
           if (handle) handle.style.cursor = "grab";
@@ -39356,11 +37698,8 @@ if (type === "warn" && scanLimit !== null) {
         const inst = _fiInstances.get(_fiDraggingId);
         if (inst) {
           inst.el.style.cursor = "grab";
-
           if (_fiDragMoved) {
-
             if (inst.kind === "video") _fiSwallowClick = true;
-
             let vx = 0, vy = 0;
             if (_fiThrowEnabled && _fiMoveHistory.length >= 2) {
               const first = _fiMoveHistory[0];
@@ -39377,7 +37716,6 @@ if (type === "warn" && scanLimit !== null) {
               _fiTryJoinAfterDrag(_fiDraggingId);
             }
           }
-
           if (!_fiThrowState.has(_fiDraggingId)) inst.load?.();
         }
         _fiDraggingId = null;
@@ -39386,7 +37724,6 @@ if (type === "warn" && scanLimit !== null) {
         _fiDragMoved = false;
         _fiDragCachedW = 0;
         _fiDragCachedH = 0;
-
         _fiMoveHistory = [];
         _fiPersistAll();
     }
@@ -39428,7 +37765,6 @@ if (type === "warn" && scanLimit !== null) {
       });
       if (changed) _fiPersistAll();
     }
-
     let _fiResizeDebounceT = null;
     window.addEventListener(
       "resize",
@@ -39447,7 +37783,6 @@ if (type === "warn" && scanLimit !== null) {
       _fiSetHidden(false);
       const id = _fiCreate(url, x, y);
       _fiPersistAll();
-
       const stackId = _fiInstances.get(id)?.stackId;
       dmtShowToast(
         stackId != null
@@ -39460,25 +37795,21 @@ if (type === "warn" && scanLimit !== null) {
     function _fiRestoreAll() {
       const list = GMStore.get(SK_FI_WINDOWS, [], true);
       if (!Array.isArray(list)) return;
-
       const sorted = list.slice().sort((a, b) => {
         const sa = a.stackId || "", sb = b.stackId || "";
         if (sa !== sb) return sa < sb ? -1 : 1;
         return (a.stackIndex || 0) - (b.stackIndex || 0);
       });
-
       let _fiRestoredMaxSeq = 0;
       sorted.forEach((item) => {
         const m = item && typeof item.stackId === "string" && item.stackId.match(/^fistack_(\d+)$/);
         if (m) _fiRestoredMaxSeq = Math.max(_fiRestoredMaxSeq, parseInt(m[1], 10));
       });
       if (_fiRestoredMaxSeq > _fiStackSeq) _fiStackSeq = _fiRestoredMaxSeq;
-
       sorted.forEach((item) => {
         if (!item || !item.url) return;
         try {
           if (item.kind === "youtube") {
-
             if (/^[\w-]{11}$/.test(item.videoId)) {
               _fiCreateYouTube({
                 id: item.id, videoId: item.videoId, start: Number(item.start) || 0,
@@ -39499,9 +37830,7 @@ if (type === "warn" && scanLimit !== null) {
           DEBUG && console.error("[DMT][FloatImage] 還原單一視窗失敗，已跳過：", item, err);
         }
       });
-
       _fiInstances.forEach((_inst, id) => _fiSyncAnim(id));
-
       const seenStackIds = new Set();
       _fiInstances.forEach((inst) => {
         if (inst.stackId != null && !seenStackIds.has(inst.stackId)) {
@@ -39521,13 +37850,11 @@ if (type === "warn" && scanLimit !== null) {
 
     let _fiHoverEnabled = GMStore.get("fi_hover_enabled", false);
     let _fiHoverTarget = null;
-
     let _fiHoverSourceEl = null;
     const _fiHoverAC = new AbortController();
 
     const _fiHoverBtn = document.createElement("div");
     _fiHoverBtn.className = "dmt-fi-hoverbtn";
-
     _fiHoverBtn.title = t("fi_hover_btn_tip");
     _fiHoverBtn.style.cssText = [
       "position:fixed",
@@ -39545,7 +37872,6 @@ if (type === "warn" && scanLimit !== null) {
       "pointer-events:auto",
       "transition:opacity .12s,transform .12s",
     ].join(";");
-
     _fiHoverBtn.innerHTML =
       '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
 
@@ -39558,9 +37884,7 @@ if (type === "warn" && scanLimit !== null) {
     function _fiIsCandidateImg(img) {
       if (!img || img.tagName !== "IMG" || !img.src) return false;
       if (img.closest(".dmt-fi-window")) return false;
-
       if (img.closest("#dmt-fi-lightbox")) return false;
-
       if (img.className.includes("avatar") || img.closest('[class*="avatar"]')) return false;
       if (img.className.includes("emoji") || (img.alt && /:\w+:/.test(img.alt))) return false;
       const r = img.getBoundingClientRect();
@@ -39583,7 +37907,6 @@ if (type === "warn" && scanLimit !== null) {
         e.stopPropagation();
         if (_fiHoverTarget) {
           const r = _fiHoverTarget.getBoundingClientRect();
-
           _fiCreateNew(_fiHoverTarget.src, r.right - 20, r.bottom - 20);
         }
         _fiHoverHide();
@@ -39596,9 +37919,7 @@ if (type === "warn" && scanLimit !== null) {
       "mouseover",
       (e) => {
         if (!_fiHoverEnabled) return;
-
         if (_fiHoverBtn.contains(e.target)) return;
-
         let img =
           e.target.tagName === "IMG" ? e.target : e.target.querySelector?.("img") || null;
         if (!img) {
@@ -39609,10 +37930,8 @@ if (type === "warn" && scanLimit !== null) {
         _fiHoverTarget = img;
         _fiHoverSourceEl = e.target;
         const r = img.getBoundingClientRect();
-
         _fiHoverBtn.style.left = Math.round(r.right - 30) + "px";
         _fiHoverBtn.style.top = Math.round(r.bottom - 32) + "px";
-
         _fiHoverBtn.style.opacity = _fiDragFloatEnabled && img.closest(_FI_ATTACH_BOX) ? "0.15" : "0.7";
         _fiHoverBtn.style.transform = "";
         _fiHoverBtn.style.display = "flex";
@@ -39634,7 +37953,6 @@ if (type === "warn" && scanLimit !== null) {
       passive: true,
       signal: _fiHoverAC.signal,
     });
-
     document.addEventListener(
       "click",
       (e) => {
@@ -39648,7 +37966,6 @@ if (type === "warn" && scanLimit !== null) {
       passive: true,
       signal: _fiHoverAC.signal,
     });
-
     const _fiHoverWatchdog = setInterval(() => {
       if (_fiHoverBtn.style.display !== "none" && _fiHoverTarget && !_fiHoverTarget.isConnected) {
         _fiHoverHide();
@@ -39658,7 +37975,6 @@ if (type === "warn" && scanLimit !== null) {
     function _fiDragSource(e) {
       const box = e.target.closest?.(_FI_ATTACH_BOX);
       if (!box || e.target.closest('[role="slider"], input')) return null;
-
       const link = e.target.closest("a[href]");
       if (link && _fiYouTubeId(link)) return link;
       const el = document
@@ -39668,7 +37984,6 @@ if (type === "warn" && scanLimit !== null) {
       if (el.tagName === "IMG") return _fiYouTubeId(el) || _fiIsCandidateImg(el) ? el : null;
       const url = el.currentSrc || el.src || el.querySelector("source")?.src;
       if (!url || url.startsWith("blob:")) return null;
-
       if (el.played.length && e.clientY > el.getBoundingClientRect().bottom - _FI_VIDEO_CTRL_H) return null;
       return el;
     }
@@ -39706,10 +38021,8 @@ if (type === "warn" && scanLimit !== null) {
         const raw = node.src || node.href || "";
         wanted.get(_fiAttachKey(raw))?.forEach((inst) => {
           const isVideo = inst.kind === "video";
-
           if (isVideo && (node.tagName === "IMG" || /[?&]format=/.test(raw))) return;
           const url = isVideo ? raw : _fiBestQualityUrl(raw);
-
           const retry = inst.failed && url !== inst.url && !inst.tried?.has(url);
           if (!retry && _fiExpiry(url) <= _fiExpiry(inst.url)) return;
           (inst.tried ||= new Set()).add(url);
@@ -39774,7 +38087,7 @@ if (type === "warn" && scanLimit !== null) {
       win.className = "dmt-fi-window dmt-fi-yt";
       win.dataset.fiId = id;
       win.dataset.floraIgnore = "";
-      win.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;z-index:${++_fiYtZ};` +
+      win.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;max-width:${_FI_MAX_VIEW * 100}vw;z-index:${++_fiYtZ};` +
         "background:#000;border-radius:8px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto";
 
       const bar = document.createElement("div");
@@ -39800,32 +38113,84 @@ if (type === "warn" && scanLimit !== null) {
       );
 
       const frame = document.createElement("iframe");
-
       frame.referrerPolicy = "strict-origin-when-cross-origin";
       frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       frame.allowFullscreen = true;
       frame.style.cssText = `display:block;width:100%;aspect-ratio:${ratio};border:0`;
-
       const query = new URLSearchParams({ playsinline: "1", enablejsapi: "1" });
       if (start) query.set("start", String(start));
       if (autoplay || lazy) query.set("autoplay", "1");
       const src = `https://www.youtube.com/embed/${videoId}?${query}`;
 
+      let revealPlayer = () => {};
+      if (autoplay || lazy) {
+        const send = (msg) => frame.contentWindow?.postMessage(JSON.stringify(msg), "https://www.youtube.com");
+        const command = (func) => send({ event: "command", func, args: [] });
+        const canPlay = () => _fiInstances.has(id) && !_fiHidden;
+        let state = null;
+        window.addEventListener("message", (e) => {
+          if (e.source !== frame.contentWindow || typeof e.data !== "string") return;
+          try {
+            const next = JSON.parse(e.data)?.info?.playerState;
+            if (typeof next !== "number") return;
+            if (state === null && (next === -1 || next === 5) && canPlay()) command("playVideo");
+            state = next;
+            if (next === 1 || next === 2) revealPlayer();
+          } catch (_) {}
+        }, { signal: ac.signal });
+        frame.addEventListener("load", () => {
+          send({ event: "listening" });
+          setTimeout(() => {
+            if (!canPlay()) return;
+            send({ event: "listening" });
+            command("playVideo");
+          }, 1000);
+          setTimeout(() => {
+            if (!canPlay() || (state !== -1 && state !== 5)) return;
+            command("mute");
+            command("playVideo");
+          }, 2500);
+        }, { once: true, signal: ac.signal });
+      }
+
       const cover = defer?.poster || poster || "";
       let body = frame;
+      let play = null;
       const mount = () => {
         frame.src = src;
         body.replaceWith(frame);
+        if (body === frame) return;
+
+        const veil = body;
+        win.appendChild(veil);
+        Object.assign(veil.style, { position: "absolute", left: "0", bottom: "0", pointerEvents: "none" });
+        const ring = document.createElement("span");
+        ring.style.cssText = "position:absolute;inset:-7px;border-radius:50%;border:3px solid rgba(255,255,255,0.25);border-top-color:#fff";
+        play.appendChild(ring);
+        if (!_fiPrefersReducedMotion()) {
+          ring.animate?.([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 800, iterations: Infinity });
+        }
+        let revealed = false;
+        revealPlayer = () => {
+          if (revealed) return;
+          revealed = true;
+          veil.style.transition = "opacity .25s";
+          veil.style.opacity = "0";
+          setTimeout(() => veil.remove(), 250);
+        };
+        frame.addEventListener("load", () => setTimeout(revealPlayer, autoplay || lazy ? 3500 : 300),
+          { once: true, signal: ac.signal });
+        setTimeout(revealPlayer, 8000);
       };
       if (defer || lazy) {
         body = document.createElement("div");
         body.style.cssText = `display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:${ratio};background:#000 center/cover no-repeat`;
         if (cover) body.style.backgroundImage = `url(${JSON.stringify(cover)})`;
+        play = document.createElement("div");
+        play.textContent = "▶";
+        play.style.cssText = "position:relative;width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,0.65);color:#fff;font-size:22px;line-height:56px;text-align:center;pointer-events:none";
+        body.appendChild(play);
         if (lazy) {
-          const play = document.createElement("div");
-          play.textContent = "▶";
-          play.style.cssText = "width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,0.65);color:#fff;font-size:22px;line-height:56px;text-align:center;pointer-events:none";
-          body.appendChild(play);
           body.style.cursor = "pointer";
           body.addEventListener("click", mount, { once: true, signal: ac.signal });
         }
@@ -39840,6 +38205,31 @@ if (type === "warn" && scanLimit !== null) {
         _fiBeginDrag(id, win, e);
       }, { signal: ac.signal });
       bar.addEventListener("dblclick", () => _fiClose(id), { signal: ac.signal });
+
+      bar.title = t("fi_yt_resize_hint");
+      let wheelLastT = 0;
+      let wheelLastDir = 0;
+      bar.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        const dir = e.deltaY < 0 ? 1 : -1;
+        const now = performance.now();
+        if (dir === wheelLastDir && now - wheelLastT < _FI_WHEEL_COOLDOWN_MS) return;
+        const cur = _fiInlineWidth(win) / _FI_BASE_W;
+        const max = Math.min(window.innerWidth * _FI_MAX_VIEW,
+          (window.innerHeight * _FI_MAX_VIEW - bar.offsetHeight) * ratio) / _FI_BASE_W;
+        const step = _fiNextZoom(cur, dir);
+        const next = dir > 0 ? Math.max(cur, Math.min(step, max)) : Math.max(1, step);
+        if (next === cur) return;
+        wheelLastDir = dir;
+        wheelLastT = now;
+        win.style.width = Math.round(_FI_BASE_W * next) + "px";
+        const r = win.getBoundingClientRect();
+        const [nx, ny] = _fiClampPos(r.left, r.top, r.width, r.height);
+        if (nx !== r.left) win.style.left = nx + "px";
+        if (ny !== r.top) win.style.top = ny + "px";
+        _fiPersistAll();
+      }, { signal: ac.signal, passive: false });
 
       win.append(bar, body);
       dmtGetPersistentLayer().appendChild(win);
@@ -39860,7 +38250,6 @@ if (type === "warn" && scanLimit !== null) {
         videoId,
         start,
         ratio,
-        baseZoom: width / _FI_BASE_W,
       });
       return id;
     }
@@ -39868,7 +38257,6 @@ if (type === "warn" && scanLimit !== null) {
     function _fiSpawnYouTube(el, videoId, e) {
       const card = el.closest("article");
       const chatFrame = card.querySelector("iframe");
-
       const thumb = [...card.querySelectorAll("img")].find((n) => _FI_YT_ID.test(n.src));
       const media = chatFrame || thumb;
       const r = media?.getBoundingClientRect();
@@ -39878,7 +38266,6 @@ if (type === "warn" && scanLimit !== null) {
         .filter((a) => _fiYouTubeId(a) === videoId)
         .map((a) => _fiYouTubeStart(a.href));
       const start = Math.max(0, ...linkStarts, chatFrame ? _fiYouTubeStart(chatFrame.src) : 0);
-
       const stopChatPlayer = () => {
         if (!chatFrame || !_fiAnimEnabled) return;
         try {
@@ -39915,13 +38302,11 @@ if (type === "warn" && scanLimit !== null) {
       const url = isVideo ? el.currentSrc || el.src || el.querySelector("source")?.src : el.src;
       const ratioW = (isVideo ? el.videoWidth : el.naturalWidth) || Math.round(r.width);
       const ratioH = (isVideo ? el.videoHeight : el.naturalHeight) || Math.round(r.height);
-
       const width = _fiDragWidth(r.width, ratioW / ratioH);
       const zoom = width / _FI_BASE_W;
       const height = Math.min((width * ratioH) / ratioW, window.innerHeight * 0.7);
       const fx = Math.min(1, Math.max(0, (x0 - r.left) / r.width));
       const fy = Math.min(1, Math.max(0, (y0 - r.top) / r.height));
-
       const startAt = isVideo ? el.currentTime : 0;
       if (isVideo && _fiAnimEnabled && !el.paused) el.pause();
       _fiHoverHide();
@@ -39946,7 +38331,6 @@ if (type === "warn" && scanLimit !== null) {
       const win = _fiInstances.get(id).el;
       const video = isVideo && win.querySelector("video");
       if (video) {
-
         video.muted = el.muted;
         video.volume = el.volume;
         if (startAt) video.currentTime = startAt;
@@ -39990,7 +38374,6 @@ if (type === "warn" && scanLimit !== null) {
       },
       { capture: true, signal: _fiDragAC.signal },
     );
-
     window.addEventListener(
       "mouseup",
       () => setTimeout(() => (_fiSwallowClick = false), 0),
@@ -40000,7 +38383,6 @@ if (type === "warn" && scanLimit !== null) {
     function _fiCollectForLightbox(originStackId) {
       const originItems = [];
       const otherItems = [];
-      const seenStackIds = new Set();
       _fiInstances.forEach((inst, id) => {
         if (inst.kind === "video") {
           inst.el.querySelector("video")?.pause();
@@ -40013,7 +38395,6 @@ if (type === "warn" && scanLimit !== null) {
           otherItems.push(item);
         }
       });
-
       originItems.sort((a, b) => {
         const ia = _fiInstances.get(a.fiId).stackIndex || 0;
         const ib = _fiInstances.get(b.fiId).stackIndex || 0;
@@ -40054,7 +38435,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _fiRenderLightbox(items) {
-
       if (_fiActiveLightboxClose) _fiActiveLightboxClose();
       _fiEnsureLightboxStyle();
 
@@ -40085,7 +38465,6 @@ if (type === "warn" && scanLimit !== null) {
 
       const modal = document.createElement("div");
       modal.id = "dmt-fi-lightbox";
-
       modal.dataset.floraIgnore = "";
       modal.style.cssText = `
         position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -40102,10 +38481,8 @@ if (type === "warn" && scanLimit !== null) {
       function closeLightbox() {
         modal.classList.remove("dmt-fi-lb-in");
         setTimeout(() => { modal.remove(); }, 220);
-
         dragAC.abort();
         persistentLayer.style.display = "";
-
         if (_fiActiveLightboxClose === closeLightbox) _fiActiveLightboxClose = null;
       }
 
@@ -40116,7 +38493,6 @@ if (type === "warn" && scanLimit !== null) {
       const SVG_LB_COPY_LINK = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-1 1"/><path d="M9.5 6.5a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l1-1"/></svg>`;
       const SVG_LB_CLOSE = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
       const SVG_LB_NEWTAB = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`;
-
       const SVG_LB_EXIT = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 3 9 9 3 9"/><polyline points="15 3 15 9 21 9"/><polyline points="3 15 9 15 9 21"/><polyline points="21 15 15 15 15 21"/></svg>`;
 
       function _fiMakeLbCardBtn(svg, title, onClick) {
@@ -40142,7 +38518,6 @@ if (type === "warn" && scanLimit !== null) {
         b.innerHTML = svg;
         b.addEventListener("mouseenter", () => { b.style.opacity = "1"; b.style.background = "rgba(255,255,255,0.22)"; }, { signal: dragAC.signal });
         b.addEventListener("mouseleave", () => { b.style.opacity = "0.75"; b.style.background = "rgba(0,0,0,0.55)"; }, { signal: dragAC.signal });
-
         b.addEventListener("focus", () => { b.style.opacity = "1"; b.style.background = "rgba(255,255,255,0.22)"; }, { signal: dragAC.signal });
         b.addEventListener("blur", () => { b.style.opacity = "0.75"; b.style.background = "rgba(0,0,0,0.55)"; }, { signal: dragAC.signal });
         b.addEventListener(
@@ -40154,7 +38529,6 @@ if (type === "warn" && scanLimit !== null) {
           },
           { signal: dragAC.signal },
         );
-
         b.addEventListener("mousedown", (e) => e.stopPropagation(), { signal: dragAC.signal });
         b.addEventListener("dblclick", (e) => e.stopPropagation(), { signal: dragAC.signal });
         _fiMakeFocusable(b, dragAC.signal);
@@ -40346,9 +38720,7 @@ if (type === "warn" && scanLimit !== null) {
       }, { signal: dragAC.signal });
 
       const _LB_SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "PageUp", "PageDown", "Home", "End"]);
-
       keyHandler = (e) => {
-
         const _onBtn = e.target instanceof Element && e.target.closest('button, [role="button"]');
         if (_LB_SCROLL_KEYS.has(e.key) && !(e.key === " " && _onBtn)) e.preventDefault();
         if (e.key === "Escape") { closeLightbox(); return; }
@@ -40361,7 +38733,6 @@ if (type === "warn" && scanLimit !== null) {
           _resetZoom(); scheduleUpdate();
         }
       };
-
       document.addEventListener("keydown", keyHandler, { signal: dragAC.signal });
 
       const NAV_BTN_BASE = `
@@ -40421,7 +38792,6 @@ if (type === "warn" && scanLimit !== null) {
       if (prevBtn) modal.appendChild(prevBtn);
       if (nextBtn) modal.appendChild(nextBtn);
       document.body.appendChild(modal);
-
       dmtTrapFocus(modal, { initialFocus: exitBtn, label: t("fi_lightbox_btn_tip"), signal: dragAC.signal });
 
       _fiActiveLightboxClose = closeLightbox;
@@ -40434,7 +38804,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     function _fiCloseAll() {
-
       _fiStopAllThrows();
       _fiInstances.forEach((inst) => {
         inst.cleanup();
@@ -40442,30 +38811,22 @@ if (type === "warn" && scanLimit !== null) {
         _fiRevokeFrozen(inst);
       });
       _fiInstances.clear();
-
       _fiStackHandles.forEach((handle) => handle.remove());
       _fiStackHandles.clear();
-
       _fiLightboxBtns.forEach((btn) => btn.remove());
       _fiLightboxBtns.clear();
-
       _fiDownloadAllBtns.forEach((btn) => btn.remove());
       _fiDownloadAllBtns.clear();
-
       _fiCloseAllBtns.forEach((btn) => btn.remove());
       _fiCloseAllBtns.clear();
-
       _fiSatelliteCatchers.forEach((catcher) => catcher.remove());
       _fiSatelliteCatchers.clear();
-
       _fiSatelliteHideTimers.forEach((timerId) => clearTimeout(timerId));
       _fiSatelliteHideTimers.clear();
-
     }
 
     _floatImageInstance = {
       create: (url, x, y) => {
-
         _fiCreateNew(url, x, y);
       },
       toggleHover: () => {
@@ -40475,19 +38836,16 @@ if (type === "warn" && scanLimit !== null) {
         return _fiHoverEnabled;
       },
       isHoverEnabled: () => _fiHoverEnabled,
-
       closeAll: () => {
         _fiCloseAll();
         _fiPersistAll();
       },
       count: () => _fiInstances.size,
-
       getStackStyle: () => ({
         cap: _FI_STACK_CAP,
         offset: _FI_STACK_OFFSET,
         rotate: _FI_STACK_ROTATE,
       }),
-
       setStackStyle: ({ cap, offset, rotate } = {}, persist = true) => {
         if (cap != null) {
           _FI_STACK_CAP = cap;
@@ -40513,7 +38871,6 @@ if (type === "warn" && scanLimit !== null) {
         _fiApplyAllStackTransforms();
         return { cap: _FI_STACK_CAP, offset: _FI_STACK_OFFSET, rotate: _FI_STACK_ROTATE };
       },
-
       getThrowEnabled: () => _fiThrowEnabled,
       setThrowEnabled: (v) => {
         _fiThrowEnabled = !!v;
@@ -40525,7 +38882,6 @@ if (type === "warn" && scanLimit !== null) {
         GMStore.set("fi_drag_float_enabled", _fiDragFloatEnabled);
         _fiHoverHide();
       },
-
       getAnimEnabled: () => _fiAnimEnabled,
       setAnimEnabled: (v) => {
         _fiAnimEnabled = !!v;
@@ -40560,6 +38916,100 @@ if (type === "warn" && scanLimit !== null) {
       () => { if (_fiInstances.size) _fiSetHidden(!_fiHidden); },
       { signal: _fiDragAC.signal },
     );
+    function _fiRequestClearAll() {
+      if (!_fiInstances.size) return;
+      const clear = () => {
+        if (!_floatImageInstance) return;
+        _floatImageInstance.closeAll();
+        dmtShowToast(t("fi_close_all_toast"));
+      };
+      if (GMStore.get(SK_FI_CLEAR_NOASK, false) === true) { clear(); return; }
+      dmtConfirm(t("fi_eye_clear_confirm", { n: _fiInstances.size }), {
+        danger: true,
+        dontAskLabel: t("fi_eye_clear_noask"),
+        onDontAsk: () => GMStore.set(SK_FI_CLEAR_NOASK, true),
+      }).then((ok) => { if (ok) clear(); });
+    }
+
+    const _fiEyeWrap = document.createElement("span");
+    _fiEyeWrap.className = "dmt-fi-eye-wrap";
+    _fiEyeWrap.append(_fiEyeBtn);
+
+    let _fiEyeMenuClose = null;
+    function _fiToggleEyeMenu() {
+      if (_fiEyeMenuClose) { _fiEyeMenuClose(); return; }
+      const ac = new AbortController();
+      const menu = document.createElement("div");
+      menu.className = "dmt-fi-eye-menu";
+      menu.setAttribute("role", "menu");
+      const fileCount = _fiPinnedFileUrls().length;
+      const items = [
+        { label: `${t("fi_eye_menu_download")} (${fileCount})`, disabled: !fileCount || _fiBulkDownloading, run: _fiDownloadAllPinned },
+        { label: `${t("fi_eye_menu_clear")} (${_fiInstances.size})`, disabled: !_fiInstances.size, run: _fiRequestClearAll, danger: true },
+      ];
+      const close = () => {
+        ac.abort();
+        menu.remove();
+        _fiEyeMenuClose = null;
+      };
+      items.forEach(({ label, disabled, run, danger }) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        if (danger) item.className = "danger";
+        item.textContent = label;
+        item.disabled = disabled;
+        item.addEventListener("click", () => { close(); run(); }, { signal: ac.signal });
+        menu.append(item);
+      });
+      dmtGetPortal().appendChild(menu);
+      const r = _fiEyeWrap.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8))}px`;
+      menu.style.top = `${r.bottom + 6}px`;
+
+      const opts = { capture: true, signal: ac.signal };
+      document.addEventListener("mousedown", (e) => {
+        if (menu.contains(e.target) || (e.button === 1 && _fiEyeWrap.contains(e.target))) return;
+        close();
+      }, opts);
+      window.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+      }, opts);
+      window.addEventListener("resize", close, { signal: ac.signal });
+      _fiEyeMenuClose = close;
+    }
+
+    _fiEyeWrap.addEventListener(
+      "contextmenu",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        _fiRequestClearAll();
+      },
+      { signal: _fiDragAC.signal },
+    );
+    _fiEyeWrap.addEventListener(
+      "mousedown",
+      (e) => { if (e.button === 1) e.preventDefault(); },
+      { signal: _fiDragAC.signal },
+    );
+    _fiEyeWrap.addEventListener(
+      "auxclick",
+      (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        e.stopPropagation();
+        _fiToggleEyeMenu();
+      },
+      { signal: _fiDragAC.signal },
+    );
+    dmtAttachTipDot(_fiEyeWrap, "fi_eye_tip",
+      () => ({ title: t("fi_eye_tip_title"), lines: [t("fi_eye_left_hint"), t("fi_eye_clear_hint"), t("fi_eye_menu_hint")] }),
+      { color: "#f0b232", focusBack: _fiEyeBtn, signal: _fiDragAC.signal });
+
     const _fiEyeStyle = document.createElement("style");
     _fiEyeStyle.id = "dmt-fi-eye-style";
     _fiEyeStyle.textContent = [
@@ -40571,9 +39021,17 @@ if (type === "warn" && scanLimit !== null) {
       ".dmt-fi-eye-btn:hover{background:rgba(255,255,255,.08);color:var(--dmt-text-bright,#f2f3f5);}",
       ".dmt-fi-eye-btn.active{color:#5865f2;background:rgba(88,101,242,.15);}",
       ".dmt-fi-eye-btn.active .dmt-fi-eye-slash{display:inline;}",
-
       ".dmt-fi-eye-btn[aria-disabled=\"true\"]{opacity:.4;cursor:not-allowed;background:transparent;",
       "color:var(--dmt-text-muted,#949ba4);}",
+      ".dmt-fi-eye-wrap{position:relative;display:inline-flex;flex-shrink:0;}",
+      ".dmt-fi-eye-menu{position:fixed;z-index:2147483647;pointer-events:auto;box-sizing:border-box;min-width:200px;padding:6px;",
+      "display:flex;flex-direction:column;gap:2px;background:#111214;border:1px solid rgba(255,255,255,.08);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5);}",
+      ".dmt-fi-eye-menu button{margin:0;padding:8px 10px;border:0;border-radius:4px;background:transparent;color:#dbdee1;",
+      "font:500 13px/1.3 sans-serif;text-align:left;white-space:nowrap;cursor:pointer;}",
+      ".dmt-fi-eye-menu button.danger{color:#f23f42;}",
+      ".dmt-fi-eye-menu button:hover:not(:disabled),.dmt-fi-eye-menu button:focus-visible{background:#4752c4;color:#fff;}",
+      ".dmt-fi-eye-menu button.danger:hover:not(:disabled),.dmt-fi-eye-menu button.danger:focus-visible{background:#da373c;color:#fff;}",
+      ".dmt-fi-eye-menu button:disabled{opacity:.4;cursor:default;}",
     ].join("");
     document.head.appendChild(_fiEyeStyle);
 
@@ -40590,7 +39048,7 @@ if (type === "warn" && scanLimit !== null) {
         if (!_fiEyeObsTarget) _fiEyeObs.observe(document.body, { childList: true, subtree: true });
         return;
       }
-      if (!trailing.contains(_fiEyeBtn)) trailing.prepend(_fiEyeBtn);
+      if (trailing.firstElementChild !== _fiEyeWrap) trailing.prepend(_fiEyeWrap);
       if (trailing !== _fiEyeObsTarget) {
         _fiEyeObsTarget = trailing;
         _fiEyeObs.disconnect();
@@ -40600,7 +39058,6 @@ if (type === "warn" && scanLimit !== null) {
     }
 
     _fiApplyHidden(false);
-
     dmtGetPersistentLayer().addEventListener(
       "play",
       (e) => { if (_fiHidden) e.target.pause(); },
@@ -40613,12 +39070,13 @@ if (type === "warn" && scanLimit !== null) {
 
     ModuleCleanupRegistry.add("mod_floatimage", () => {
       clearInterval(_fiRefreshTimer);
-
       if (_fiActiveLightboxClose) _fiActiveLightboxClose();
       _fiCloseAll();
       _fiEyeObs.disconnect();
       clearTimeout(_fiEyeDebounceT);
-      _fiEyeBtn.remove();
+      _dmtTipClose?.();
+      _fiEyeMenuClose?.();
+      _fiEyeWrap.remove();
       _fiEyeStyle.remove();
       _fiHidden = false;
       _fiApplyHidden(false);
@@ -40627,7 +39085,6 @@ if (type === "warn" && scanLimit !== null) {
       clearInterval(_fiHoverWatchdog);
       clearTimeout(_fiResizeDebounceT);
       _fiDragAC.abort();
-
       document.getElementById("dmt-fi-lb-style")?.remove();
       _floatImageInstance = null;
       if (DEBUG) delete window.dmtFloatImageModule;
@@ -40647,6 +39104,7 @@ if (type === "warn" && scanLimit !== null) {
     { name: "FloatImage", fn: initFloatImage, key: "mod_floatimage" },
   ];
 
+  ensureBadgeSeeded();
   initModules.forEach(({ name, fn, key }) => {
     if (isModEnabled(key)) {
       try {
@@ -40691,7 +39149,6 @@ if (type === "warn" && scanLimit !== null) {
       rescueBtn.style.opacity = "0.5";
     };
     rescueBtn.onclick = () => {
-
       const existing = document.getElementById("mod-settings-panel-rescue");
       if (existing) {
         existing.remove();
@@ -40703,7 +39160,6 @@ if (type === "warn" && scanLimit !== null) {
       const lang = getConfig().lang || navigator.language || "en-US";
       const getLang = (labels) => {
         if (labels[lang]) return labels[lang];
-
         const prefix = lang.split("-")[0];
         const prefixKey = Object.keys(labels).find(k => k.split("-")[0] === prefix);
         if (prefixKey) return labels[prefixKey];
@@ -40822,7 +39278,6 @@ if (type === "warn" && scanLimit !== null) {
       dmtGetPortal().appendChild(overlay);
       overlay.style.pointerEvents = "auto";
     };
-
     const _mountRescueBtn = () => {
       if (!document.getElementById("dmt-rescue-btn"))
         document.body.appendChild(rescueBtn);
@@ -40832,38 +39287,6 @@ if (type === "warn" && scanLimit !== null) {
     } else {
       document.addEventListener("DOMContentLoaded", _mountRescueBtn);
     }
-  }
-
-  const SHOW_LEGACY_DEBUG_MENU = false;
-  if (SHOW_LEGACY_DEBUG_MENU) {
-    GM_registerMenuCommand(
-      DEBUG ? "🐛 Disable Debug Mode" : "🐛 Enable Debug Mode",
-      () => {
-        const current = GMStore.get("debugModeEnabled", false);
-        GMStore.set("debugModeEnabled", !current);
-        const msg = !current
-          ? "[Discord Utilities] Debug mode enabled. Please reload the page."
-          : "[Discord Utilities] Debug mode disabled. Please reload the page.";
-        dmtShowToast(msg, { duration: 3500 });
-        DEBUG && console.log(msg);
-      }
-    );
-
-    GM_registerMenuCommand(
-      "📊 Show Module Status",
-      () => {
-        const status = MODULE_DEFS.map(
-          (m) => `${m.icon}${isModEnabled(m.storageKey) ? "✓" : "✗"}`
-        ).join(" ");
-        const debugFlag = DEBUG ? "ON" : "OFF";
-        DEBUG &&
-          console.log(
-            "[Discord Utilities] Module Status:", status,
-            "| Debug:", debugFlag, "| v" + SCRIPT_VERSION
-          );
-        dmtShowToast(`v${SCRIPT_VERSION} · Debug ${debugFlag} · ${status}`, { duration: 4500 });
-      }
-    );
   }
 
   if (DEBUG) {
@@ -40882,7 +39305,6 @@ if (type === "warn" && scanLimit !== null) {
   }
 
   window.addEventListener("error", (event) => {
-
     const src = event.filename || "";
     const isOurScript = src.includes("greasyfork") || src.includes("tampermonkey") ||
                         src.includes("violentmonkey") || src.includes(SCRIPT_NAME) || !src;
