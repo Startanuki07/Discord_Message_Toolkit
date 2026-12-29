@@ -10,7 +10,7 @@
 // @name:ru      Discord Message Toolkit
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      3.0.0.0
+// @version      3.0.0.2
 // @license      MIT
 // @author       Star_tanuki07
 // @description      Per-message toolbar for copying text and converting social links to embed-friendly formats (Twitter, Instagram, Pixiv, and more). Browse, search, and batch-delete your own messages with daily quota controls. Visually dim messages from specific users without blocking; save emojis, stickers, and GIFs into named collections. Also includes a forwarding panel, Wormhole sidebar shortcuts, Channel Scout search, and duplicate URL detection.
@@ -64,7 +64,7 @@
   }
 
   const SCRIPT_NAME = GM_info?.script?.name || "Discord Integrated Utilities";
-  const SCRIPT_VERSION = GM_info?.script?.version || "3.0.0.1";
+  const SCRIPT_VERSION = GM_info?.script?.version || "3.0.0.2";
 
   const GMStore = {
     get(key, defaultVal, json = false) {
@@ -1572,6 +1572,8 @@
       to_pixiv: "🎨 to pixiv.net",
       yt_shorts_to_watch: "▶️ YouTube Shorts → Watch",
       restore_pixiv_img: "📖 Restore pixiv link",
+      to_ptt: "📋 to ptt.cc",
+      to_fxptt: "🔁 to fxptt",
       insert_symbol: "✳️ Insert → {s}",
       delete_symbol: "❌",
       delete_confirm: "Deleted: {s}",
@@ -2287,6 +2289,8 @@
       to_pixiv: "🎨 轉為 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → 一般連結",
       restore_pixiv_img: "📖 從圖片還原 pixiv/phixiv",
+      to_ptt: "📋 轉為 ptt.cc",
+      to_fxptt: "🔁 轉為 fxptt",
       insert_symbol: "✳️ 插入 → {s}",
       delete_symbol: "❌",
       delete_confirm: "已刪除: {s}",
@@ -2965,6 +2969,8 @@
       to_pixiv: "🎨 转为 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → 普通链接",
       restore_pixiv_img: "📖 从图片还原 pixiv/phixiv",
+      to_ptt: "📋 转为 ptt.cc",
+      to_fxptt: "🔁 转为 fxptt",
       insert_symbol: "✳️ 插入 → {s}",
       delete_symbol: "❌",
       delete_confirm: "已删除: {s}",
@@ -3635,6 +3641,8 @@
       to_pixiv: "🎨 pixiv.net へ",
       yt_shorts_to_watch: "▶️ YT Shorts → 通常リンク",
       restore_pixiv_img: "📖 画像からpixivを復元",
+      to_ptt: "📋 ptt.cc へ",
+      to_fxptt: "🔁 fxptt へ",
       insert_symbol: "✳️ 挿入 → {s}",
       delete_symbol: "❌",
       delete_confirm: "削除しました: {s}",
@@ -4304,6 +4312,8 @@
       to_pixiv: "🎨 pixiv.net으로",
       yt_shorts_to_watch: "▶️ YT Shorts → 일반 링크",
       restore_pixiv_img: "📖 이미지에서 pixiv 복원",
+      to_ptt: "📋 ptt.cc로",
+      to_fxptt: "🔁 fxptt로",
       insert_symbol: "✳️ 삽입 → {s}",
       delete_symbol: "❌",
       delete_confirm: "삭제됨: {s}",
@@ -4971,6 +4981,8 @@
       to_pixiv: "🎨 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → enlace normal",
       restore_pixiv_img: "📖 Restaurar pixiv desde imagen",
+      to_ptt: "📋 ptt.cc",
+      to_fxptt: "🔁 fxptt",
       insert_symbol: "✳️ Insertar → {s}",
       delete_symbol: "❌",
       delete_confirm: "Eliminado: {s}",
@@ -5645,6 +5657,8 @@
       to_pixiv: "🎨 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → link normal",
       restore_pixiv_img: "📖 Restaurar pixiv a partir da imagem",
+      to_ptt: "📋 ptt.cc",
+      to_fxptt: "🔁 fxptt",
       insert_symbol: "✳️ Inserir → {s}",
       delete_symbol: "❌",
       delete_confirm: "Excluído: {s}",
@@ -6320,6 +6334,8 @@
       to_pixiv: "🎨 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → lien normal",
       restore_pixiv_img: "📖 Restaurer pixiv depuis l'image",
+      to_ptt: "📋 ptt.cc",
+      to_fxptt: "🔁 fxptt",
       insert_symbol: "✳️ Insérer → {s}",
       delete_symbol: "❌",
       delete_confirm: "Supprimé : {s}",
@@ -6996,6 +7012,8 @@
       to_pixiv: "🎨 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → обычная ссылка",
       restore_pixiv_img: "📖 Восстановить pixiv из изображения",
+      to_ptt: "📋 ptt.cc",
+      to_fxptt: "🔁 fxptt",
       insert_symbol: "✳️ Вставить → {s}",
       delete_symbol: "❌",
       delete_confirm: "Удалено: {s}",
@@ -7669,6 +7687,8 @@
       to_pixiv: "🎨 pixiv.net",
       yt_shorts_to_watch: "▶️ YT Shorts → normaler Link",
       restore_pixiv_img: "📖 Pixiv aus Bild wiederherstellen",
+      to_ptt: "📋 ptt.cc",
+      to_fxptt: "🔁 fxptt",
       insert_symbol: "✳️ Einfügen → {s}",
       delete_symbol: "❌",
       delete_confirm: "Gelöscht: {s}",
@@ -11235,6 +11255,9 @@
 
     const CLEAN_URL_X_ONLY_PARAMS = ["t", "ref_url", "a"];
 
+    const CLEAN_URL_X_STATUS_RE = /\/status(?:es)?\/\d+(?:[/.:]|$)/;
+    const CLEAN_URL_X_STATUS_KEEP = ["lang", "name", "gif", "horizon"];
+
     function cleanUrl(urlStr) {
       try {
         const url = new URL(urlStr);
@@ -11290,6 +11313,11 @@
         );
         if (isXDomain) {
           CLEAN_URL_X_ONLY_PARAMS.forEach((p) => url.searchParams.delete(p));
+          if (CLEAN_URL_X_STATUS_RE.test(url.pathname)) {
+            [...url.searchParams.keys()].forEach((p) => {
+              if (!CLEAN_URL_X_STATUS_KEEP.includes(p)) url.searchParams.delete(p);
+            });
+          }
         }
         if (/\/video-$/.test(url.pathname)) {
           url.pathname = url.pathname.replace(/\/video-$/, "");
@@ -13473,6 +13501,17 @@
               "facebed.com": "to_facebed",
             },
           },
+          {
+            type: "ptt",
+            label: "PTT",
+            domains: ["ptt.cc", "fxptt.seria.moe"],
+            labels: {
+              "ptt.cc": "to_ptt",
+              "fxptt.seria.moe": "to_fxptt",
+            },
+            pathRe: /^\/bbs\/[^/]+\/[MG]\.\d+\.A(?:\.[0-9A-Z]+)?\.html$/,
+            hostOut: { "ptt.cc": "www.ptt.cc" },
+          },
         ];
 
         const CONV_PREF_KEY  = (type) => `conv_pref_${type}`;
@@ -13579,6 +13618,7 @@
           tiktok: [],
           threads: [],
           facebook: [],
+          ptt: [],
           bilibili: [],
           pixiv: [],
         };
@@ -13608,11 +13648,13 @@
             );
           if (currentHost !== null) {
             DOMAIN_GROUPS.forEach((group) => {
-              if (group.domains.includes(currentHost))
-                collectedLinks[group.type].push({
-                  host: currentHost,
-                  path: path,
-                });
+              if (!group.domains.includes(currentHost)) return;
+              const pathname = path.split("?")[0];
+              if (group.pathRe && !group.pathRe.test(pathname)) return;
+              collectedLinks[group.type].push({
+                host: currentHost,
+                path: group.pathRe ? pathname : path,
+              });
             });
           }
           if (
@@ -13676,7 +13718,7 @@
                 if (sourceDomains.size === 1 && sourceDomains.has(domain)) return;
                 if (prefs.length > 0 && !prefs.includes(domain)) return;
                 const allConverted = data
-                  .map((d) => `https://${domain}${stripQueryForThreads(group.type, d.path)}`)
+                  .map((d) => `https://${group.hostOut?.[domain] || domain}${stripQueryForThreads(group.type, d.path)}`)
                   .join("\n");
                 addItem(
                   "convert",
@@ -13691,7 +13733,7 @@
                   addItem(
                     "convert",
                     t(group.labels[domain]),
-                    `https://${domain}${stripQueryForThreads(group.type, data.path)}`,
+                    `https://${group.hostOut?.[domain] || domain}${stripQueryForThreads(group.type, data.path)}`,
                   );
                 }
               });
@@ -30964,6 +31006,8 @@ unsafeWindow.fetch = function(...args) {
       "fixupx.com":       "twitter.com",
       "fxtwitter.com":    "twitter.com",
       "cunnyx.com":       "twitter.com",
+      "fixvx.com":        "twitter.com",
+      "fxptt.seria.moe":  "ptt.cc",
       "kkinstagram.com":  "instagram.com",
       "vxinstagram.com":  "instagram.com",
       "ddinstagram.com":  "instagram.com",
@@ -30989,6 +31033,7 @@ unsafeWindow.fetch = function(...args) {
         host = DOMAIN_CANONICAL_MAP[host] ?? host;
 
         UTM_PARAMS.forEach(k => u.searchParams.delete(k));
+        if (host === "twitter.com" && /\/status(?:es)?\/\d+/.test(u.pathname)) u.search = "";
         const path = u.pathname.replace(/\/+$/, "") || "/";
         const params = [...u.searchParams.entries()]
           .sort(([a], [b]) => a.localeCompare(b))
